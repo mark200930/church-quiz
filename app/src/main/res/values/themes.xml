@@ -1,0 +1,13 @@
+<resources>
+    <style name="Theme.AppMsabqa" parent="Theme.Material3.Light.NoActionBar">
+        <item name="android:windowBackground">#F5F6FA</item>
+        <item name="android:statusBarColor">#1B3564</item>
+        <item name="android:navigationBarColor">#1B3564</item>
+        <item name="android:windowAnimationStyle">@style/AppWindowAnim</item>
+    </style>
+
+    <style name="AppWindowAnim">
+        <item name="android:windowEnterAnimation">@android:anim/fade_in</item>
+        <item name="android:windowExitAnimation">@android:anim/fade_out</item>
+    </style>
+</resources>

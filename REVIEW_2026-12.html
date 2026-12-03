@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChurchQuiz — مراجعة وتسليم نسخة</title>
+<style>
+  :root{
+    --navy:#0F2040; --navy2:#1B3564; --gold:#C9A227; --gold2:#E7C568;
+    --paper:#F7F8FC; --card:#FFFFFF; --ink:#122033; --grey:#667085;
+    --line:#E3E7EF; --green:#1F8A4C; --amber:#B7791F; --red:#C0392B;
+    --shadow:0 18px 50px rgba(9,26,58,.12);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:"Segoe UI","Tahoma","Arial",sans-serif;
+    background:
+      radial-gradient(1200px 600px at 100% -10%, rgba(201,162,39,.18), transparent 60%),
+      radial-gradient(900px 500px at -10% 110%, rgba(27,53,100,.12), transparent 55%),
+      var(--paper);
+    color:var(--ink); line-height:1.75;
+  }
+  .wrap{max-width:1080px;margin:0 auto;padding:28px 20px 60px}
+  /* HERO */
+  .hero{
+    position:relative; overflow:hidden; border-radius:28px; padding:38px 34px;
+    background:linear-gradient(135deg,var(--navy) 0%,var(--navy2) 58%,#23437C 100%);
+    color:#fff; box-shadow:var(--shadow);
+  }
+  .hero:before{
+    content:""; position:absolute; inset:-40% -20% auto auto; width:520px;height:520px;
+    background:radial-gradient(circle, rgba(231,197,104,.30), transparent 62%);
+  }
+  .hero:after{
+    content:""; position:absolute; inset:auto auto -50% -15%; width:420px;height:420px;
+    background:radial-gradient(circle, rgba(255,255,255,.10), transparent 62%);
+  }
+  .kicker{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;letter-spacing:.4px;
+    background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);
+    padding:7px 12px;border-radius:999px;color:#F3E6B8}
+  h1{font-size:34px;margin:16px 0 8px;line-height:1.3}
+  .sub{color:#C9D6F2;font-size:15px;max-width:720px}
+  .hero-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:26px;position:relative;z-index:1}
+  .hero-stat{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);
+    border-radius:16px;padding:14px 14px 12px}
+  .hero-stat b{display:block;font-size:20px;color:var(--gold2)}
+  .hero-stat span{font-size:12px;color:#D5DEF3}
+  .actions{display:flex;gap:10px;margin-top:22px;position:relative;z-index:1;flex-wrap:wrap}
+  .btn{cursor:pointer;border:0;border-radius:12px;padding:11px 18px;font-size:13.5px;font-weight:700;
+    font-family:inherit;transition:.2s transform,.2s box-shadow}
+  .btn:hover{transform:translateY(-1px)}
+  .btn-gold{background:linear-gradient(135deg,var(--gold),var(--gold2));color:var(--navy)}
+  .btn-ghost{background:rgba(255,255,255,.10);color:#fff;border:1px solid rgba(255,255,255,.22)}
+  /* SECTIONS */
+  section{margin-top:34px}
+  .sec-head{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+  .sec-num{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;
+    background:linear-gradient(135deg,var(--navy),var(--navy2));color:var(--gold2);font-weight:800;font-size:14px;
+    box-shadow:0 8px 20px rgba(15,32,64,.18)}
+  h2{font-size:22px;margin:0}
+  .muted{color:var(--grey);font-size:13.5px}
+  /* CARDS */
+  .grid{display:grid;gap:14px}
+  .g2{grid-template-columns:repeat(2,1fr)}
+  .g3{grid-template-columns:repeat(3,1fr)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 18px 16px;
+    box-shadow:0 6px 18px rgba(15,32,64,.05)}
+  .card h3{margin:0 0 6px;font-size:15.5px;display:flex;align-items:center;gap:8px}
+  .card p{margin:0;color:var(--grey);font-size:13.5px}
+  .pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700;
+    background:#EEF2FF;color:#3446A8;border:1px solid #DDE4FF;margin:5px 4px 0 0;direction:ltr}
+  .ok{color:var(--green);background:#E9F8EF;border-color:#C9EED7}
+  .warn{color:var(--amber);background:#FEF6E7;border-color:#F4E2B8}
+  .bad{color:var(--red);background:#FDECEA;border-color:#F5C6C0}
+  /* TIMELINE */
+  .timeline{position:relative;padding-right:22px}
+  .timeline:before{content:"";position:absolute;right:6px;top:6px;bottom:6px;width:2px;
+    background:linear-gradient(var(--gold),rgba(201,162,39,.15))}
+  .item{position:relative;padding:0 0 18px 0}
+  .item:last-child{padding-bottom:0}
+  .item:before{content:"";position:absolute;right:-22px;top:6px;width:12px;height:12px;border-radius:50%;
+    background:var(--gold);box-shadow:0 0 0 4px rgba(201,162,39,.18)}
+  .item b{font-size:14.5px}
+  .item .txt{color:var(--grey);font-size:13.5px;margin-top:3px}
+  /* FLOW */
+  .flow{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:12px;align-items:center}
+  .node{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;text-align:center;
+    box-shadow:0 6px 18px rgba(15,32,64,.05)}
+  .node b{display:block;font-size:13.5px}
+  .node span{display:block;color:var(--grey);font-size:11.5px;margin-top:3px}
+  .cloud{background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;border:0}
+  .cloud b{color:var(--gold2)}
+  .arrow{text-align:center;color:var(--gold);font-size:20px;font-weight:800}
+  /* CHECKLIST */
+  .check{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;
+    border:1px solid var(--line);background:#fff;margin-bottom:8px;font-size:13.5px}
+  .check input{width:18px;height:18px;accent-color:var(--gold);margin-top:3px;flex:0 0 auto}
+  .check.done{background:#F4FBF6;border-color:#D5EFDD}
+  .check.done span{text-decoration:line-through;color:#6B8F78}
+  /* CODE */
+  pre{background:#0D1B36;color:#DCE6FF;border-radius:14px;padding:16px;overflow:auto;
+    font-size:12.5px;direction:ltr;text-align:left;line-height:1.6}
+  code{font-family:"Cascadia Code","Consolas",monospace}
+  /* TABLE */
+  table{width:100%;border-collapse:collapse;background:#fff;border-radius:16px;overflow:hidden;
+    box-shadow:0 6px 18px rgba(15,32,64,.05);font-size:13.5px}
+  th,td{padding:11px 13px;border-bottom:1px solid var(--line);text-align:right}
+  th{background:#F0F3FA;color:var(--navy);font-size:12.5px}
+  tr:last-child td{border-bottom:0}
+  .yes{color:var(--green);font-weight:800}
+  .no{color:var(--red);font-weight:800}
+  /* FOOTER */
+  footer{margin-top:44px;padding-top:18px;border-top:1px dashed var(--line);
+    display:flex;justify-content:space-between;gap:12px;color:var(--grey);font-size:12px;flex-wrap:wrap}
+  @media (max-width:820px){
+    .hero-grid{grid-template-columns:repeat(2,1fr)}
+    .g3{grid-template-columns:1fr}
+    .g2{grid-template-columns:1fr}
+    .flow{grid-template-columns:1fr}
+    .arrow{transform:rotate(90deg)}
+    h1{font-size:27px}
+  }
+  @media print{
+    body{background:#fff}
+    .actions{display:none}
+    .hero{box-shadow:none;border-radius:0}
+    .card,table{box-shadow:none}
+    section{break-inside:avoid}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <span class="kicker">🏛️ عباقرة الكنيسة — الموسم الرابع</span>
+    <h1>مراجعة وتسليم نسخة ChurchQuiz</h1>
+    <p class="sub">نسخة ديسمبر 2026 — البناء نجح، صلاحيات الأدمن اتفصلت، الرموز الافتراضية اتشالت، والمزامنة جاهزة لاختبار جهازين.</p>
+
+    <div class="hero-grid">
+      <div class="hero-stat"><b>✅ BUILD</b><span>تم البناء بنجاح</span></div>
+      <div class="hero-stat"><b>v1.3</b><span>versionCode 4</span></div>
+      <div class="hero-stat"><b>5</b><span>اختبارات مزامنة مقترحة</span></div>
+      <div class="hero-stat"><b>0</b><span>رموز افتراضية متبقية</span></div>
+    </div>
+
+    <div class="actions">
+      <button class="btn btn-gold" onclick="window.print()">🖨️ طباعة / حفظ PDF</button>
+      <button class="btn btn-ghost" onclick="toggleAll(true)">تحديد كل الاختبارات</button>
+      <button class="btn btn-ghost" onclick="toggleAll(false)">إلغاء التحديد</button>
+    </div>
+  </header>
+
+  <section>
+    <div class="sec-head"><div class="sec-num">01</div><div><h2>الملخص التنفيذي</h2><div class="muted">نظرة سريعة على حالة كل محور</div></div></div>
+    <div class="grid g3">
+      <div class="card">
+        <h3>🧱 البناء</h3>
+        <p>المشروع اتبنى فعليًا بـ JDK 21 + Android SDK، وملف الـ APK موجود في <code>app/build/outputs/apk/debug/</code>.</p>
+        <span class="pill ok">BUILD SUCCESSFUL</span>
+      </div>
+      <div class="card">
+        <h3>☁️ المزامنة</h3>
+        <p>مسارات الأسئلة والمراجعات والإعدادات مظبوطة في الكود. محتاجة تجربة يدوية على جهازين.</p>
+        <span class="pill warn">جاهز للاختبار</span>
+      </div>
+      <div class="card">
+        <h3>🛡️ الأمان</h3>
+        <p>الرموز الافتراضية اتشالت، وإعداد الرمز بقى إجباري للرئيسي، والأدمن الفرعي ما ينشرش إعدادات.</p>
+        <span class="pill ok">تحسّن كبير</span>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><div class="sec-num">02</div><div><h2>اللي اتغيّر فعليًا</h2><div class="muted">تعديلات الكود المهمة والملفات المتأثرة</div></div></div>
+    <div class="grid g2">
+      <div class="card">
+        <h3>🔑 فصل صلاحيات النشر</h3>
+        <p>الرئيسي فقط ينشر الإعدادات. الفرعي صاحب صلاحية الاعتماد ينشر مراجعاته فقط، ويسحب أسئلة الخدام الجديدة.</p>
+        <span class="pill">common/Cloud.kt</span>
+      </div>
+      <div class="card">
+        <h3>🛡️ حماية المراجعات</h3>
+        <p>ممنوع رفع كائن مراجعات فاضي (كان ممكن يمسح مراجعات الرئيسي من السحابة). الفرعي يسحب آخر مراجعات الأول.</p>
+        <span class="pill">common/Cloud.kt</span>
+      </div>
+      <div class="card">
+        <h3>🔐 إلغاء الرموز الافتراضية</h3>
+        <p>اتشال 1234 و2468. أول دخول للرئيسي بيفتح شاشة إعداد رمز جديد، والفرعي بيستنى الرئيسي يعيّنله رمز.</p>
+        <span class="pill">common/Store.kt</span>
+        <span class="pill">user/LoginActivity.kt</span>
+      </div>
+      <div class="card">
+        <h3>📦 توقيع Release آمن</h3>
+        <p>إعداد توقيع اختياري من <code>keystore.properties</code> مع قالب جاهز، واستبعاد الـ keystore من Git.</p>
+        <span class="pill">app/build.gradle.kts</span>
+        <span class="pill">keystore.properties.example</span>
+      </div>
+      <div class="card">
+        <h3>✨ لمسة واجهة</h3>
+        <p>سطر حالة المزامنة تحت كارت الدخول: مفعّلة ☁️ أو وضع الملفات 📴.</p>
+        <span class="pill">user/LoginActivity.kt</span>
+      </div>
+      <div class="card">
+        <h3>📝 توثيق محدّث</h3>
+        <p>دليل المزامنة بقى فيه جدول صلاحيات، وتنبيهات الأمان، وخطوات bucket و<code>app_update</code>.</p>
+        <span class="pill">README_cloud_sync.md</span>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><div class="sec-num">03</div><div><h2>خريطة المزامنة</h2><div class="muted">مين بيكتب إيه، ومين بيقرأ إيه</div></div></div>
+    <div class="flow">
+      <div class="node"><b>الأدمن الرئيسي</b><span>ينشر الإعدادات<br>publishConfig</span></div>
+      <div class="node cloud"><b>Supabase — mqs_sync</b><span>config · questions · reviews · app_update</span></div>
+      <div class="node"><b>الأدمن الفرعي</b><span>يراجع فقط<br>publishReviews</span></div>
+      <div class="node"><b>الخادم</b><span>يبعت أسئلته<br>pushQuestions</span></div>
+      <div class="arrow">↔</div>
+      <div class="node"><b>زملاء نفس المادة</b><span>يشوفوا أسئلة بعض<br>pullPeers</span></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><div class="sec-num">04</div><div><h2>اختبار جهازين — خطوة بخطوة</h2><div class="muted">علّم على كل اختبار لما ينجح</div></div></div>
+    <div id="tests">
+      <label class="check"><input type="checkbox"><span><b>1) الأدمن ينشر والخادم يستلم:</b> عدّل مرحلة أو أضف خادم، اخرج من الشاشة، افتح جهاز الخادم أونلاين → التعديل يظهر خلال 30 ثانية.</span></label>
+      <label class="check"><input type="checkbox"><span><b>2) الخادم يبعت والأدمن يراجع:</b> أضف سؤال، استنى 3 ثواني، الأدمن يعتمد/يرفض ويكتب ملاحظة → الخادم يستلم الحالة.</span></label>
+      <label class="check"><input type="checkbox"><span><b>3) خادم تاني نفس المادة:</b> خادمين لنفس المادة، الأول يضيف سؤال → الثاني يشوفه بعد السحب الدوري.</span></label>
+      <label class="check"><input type="checkbox"><span><b>4) أوفلاين ثم أونلاين:</b> افصل النت، أضف سؤال، رجّع النت → السؤال يتبعت تلقائيًا ويوصل للأدمن.</span></label>
+      <label class="check"><input type="checkbox"><span><b>5) صلاحيات الفرعي:</b> الرئيسي يعيّن رمز + صلاحية اعتماد → الفرعي يراجع، والمراجعة توصل، وما يقدرش ينشر إعدادات.</span></label>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><div class="sec-num">05</div><div><h2>زر التحديث من داخل التطبيق</h2><div class="muted">الكود جاهز — الإعداد الخارجي فقط</div></div></div>
+    <div class="grid g2">
+      <div class="card">
+        <h3>1) Bucket</h3>
+        <p>Supabase → Storage → New bucket<br><b>الاسم:</b> <code>apk</code> — <b>Public:</b> ✅<br>ارفع الـ APK وانسخ الرابط العام.</p>
+      </div>
+      <div class="card">
+        <h3>2) صف app_update</h3>
+        <p>في <code>mqs_sync</code> اعمل/عدّل الصف:<br><code>id = app_update</code> — <code>kind = update</code> — <code>updated_at = 0</code></p>
+      </div>
+    </div>
+    <pre><code>{
+  "code": 3,
+  "url": "https://xxxx.supabase.co/storage/v1/object/public/apk/app-debug.apk",
+  "note": "إيه الجديد في النسخة"
+}</code></pre>
+    <p class="muted">مهم: كل النسخ تتوقّع بنفس الـ keystore، وإلا أندرويد يرفض التثبيت فوق القديم.</p>
+  </section>
+
+  <section>
+    <div class="sec-head"><div class="sec-num">06</div><div><h2>الأمان — قائمة مراجعة</h2><div class="muted">المهم قبل التوزيع الفعلي</div></div></div>
+    <div class="grid g2">
+      <div>
+        <label class="check done"><input type="checkbox" checked disabled><span>إزالة الرموز الافتراضية 1234 / 2468</span></label>
+        <label class="check done"><input type="checkbox" checked disabled><span>إعداد رمز إجباري للرئيسي أول دخول</span></label>
+        <label class="check done"><input type="checkbox" checked disabled><span>منع الرموز الضعيفة عند التغيير/الإنشاء</span></label>
+        <label class="check done"><input type="checkbox" checked disabled><span>الأدمن الفرعي ما ينشرش إعدادات</span></label>
+        <label class="check done"><input type="checkbox" checked disabled><span>حماية صف reviews من الرفع الفاضي</span></label>
+      </div>
+      <div>
+        <label class="check"><input type="checkbox"><span>إنشاء keystore جديد وحفظه خارج Git</span></label>
+        <label class="check"><input type="checkbox"><span>حذف keystore القديم من Git history</span></label>
+        <label class="check"><input type="checkbox"><span>Export دوري لجدول mqs_sync</span></label>
+        <label class="check"><input type="checkbox"><span>مراجعة سياسة RLS قبل أي توسع</span></label>
+        <label class="check"><input type="checkbox"><span>تأكيد إن Supabase مش هيتوقف قبل الموسم</span></label>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><div class="sec-num">07</div><div><h2>جدول الصلاحيات</h2><div class="muted">بعد التعديل</div></div></div>
+    <table>
+      <thead><tr><th>العملية</th><th>الرئيسي</th><th>الفرعي (اعتماد)</th><th>الخادم</th></tr></thead>
+      <tbody>
+        <tr><td>نشر الإعدادات</td><td class="yes">✅</td><td class="no">❌</td><td class="no">❌</td></tr>
+        <tr><td>سحب أسئلة الخدام</td><td class="yes">✅</td><td class="yes">✅</td><td>—</td></tr>
+        <tr><td>نشر المراجعات</td><td class="yes">✅</td><td class="yes">✅</td><td class="no">❌</td></tr>
+        <tr><td>سحب مراجعات الأدمن</td><td>—</td><td class="yes">✅</td><td class="yes">✅</td></tr>
+        <tr><td>إرسال أسئلته</td><td class="no">❌</td><td class="no">❌</td><td class="yes">✅</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <div class="sec-head"><div class="sec-num">08</div><div><h2>البناء والتشغيل</h2><div class="muted">على جهاز فيه Android SDK</div></div></div>
+    <pre><code>$env:JAVA_HOME = "C:\path\to\jdk-21"
+.\gradlew.bat :app:assembleDebug</code></pre>
+    <p class="muted">لو Android Studio بيستخدم JBR أحدث من 21 وظهر خطأ في Kotlin script: غيّر Gradle JDK إلى 21 من Settings → Build Tools → Gradle.</p>
+  </section>
+
+  <section>
+    <div class="sec-head"><div class="sec-num">09</div><div><h2>قيود معروفة والخطوات التالية</h2></div></div>
+    <div class="grid g2">
+      <div class="card">
+        <h3>⚠️ قيود</h3>
+        <p>تعارض المراجعات لو أكثر من أدمن راجعوا نفس السؤال. اختبار الجهازين لم يتم فعليًا. RLS واسعة و anon key داخل الـ APK. تحديث APK غير مختبر على جهاز حقيقي.</p>
+      </div>
+      <div class="card">
+        <h3>➡️ التالي</h3>
+        <p>جرّب الاختبارات الخمسة → keystore جديد → bucket + app_update → اختبار التحديث → مراجعة الإعدادات → اختبار البروجيكتور أوفلاين.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>ChurchQuiz — مراجعة ديسمبر 2026</span>
+    <span>تم البناء والمراجعة بواسطة OpenCode</span>
+  </footer>
+</div>
+
+<script>
+  document.querySelectorAll('#tests input').forEach(function(cb){
+    cb.addEventListener('change', function(){
+      cb.closest('.check').classList.toggle('done', cb.checked);
+    });
+  });
+  function toggleAll(v){
+    document.querySelectorAll('#tests input').forEach(function(cb){
+      cb.checked = v;
+      cb.closest('.check').classList.toggle('done', v);
+    });
+  }
+</script>
+</body>
+</html>
