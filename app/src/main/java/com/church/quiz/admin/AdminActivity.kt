@@ -2947,8 +2947,8 @@ class AdminActivity : FxActivity() {
     /* ℹ️ إصدار التطبيق الظاهر في الإعدادات */
     private fun appVersion(): String = try {
         @Suppress("DEPRECATION")
-        packageManager.getPackageInfo(packageName, 0).versionName ?: "1.4"
-    } catch (_: Exception) { "1.4" }
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "1.7"
+    } catch (_: Exception) { "1.7" }
 
     /* ℹ️ معلومات التطبيق: الإصدار + فحص التحديث من السحابة */
     private fun aboutSheet() {
@@ -2961,7 +2961,7 @@ class AdminActivity : FxActivity() {
             }
             card.addView(tv("الإصدار الحالي", 11.5f, false, C.GREY))
             card.addView(tv("v$ver", 30f, true, C.NAVY), lp(t = 2))
-            card.addView(tv("هوية جديدة • خط عربي • تحسينات العرض والمزامنة", 11.5f, false, C.GREY)
+            card.addView(tv("تسجيل المخدومين • اعتماد الفرق • مركز إشعارات", 11.5f, false, C.GREY)
                 .apply { gravity = Gravity.CENTER }, lp(t = 6))
             content.addView(card, lp(w = M, b = 10))
 

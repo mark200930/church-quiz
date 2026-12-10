@@ -89,6 +89,13 @@ function show(t, ok){ var m=$("m"); m.className = "msg " + (ok ? "ok" : "err"); 
 function hdr(){ return {"Content-Type":"application/json","apikey":SUPABASE_KEY}; }
 function opt(v, t){ var o=document.createElement("option"); o.value=v; o.textContent=t||v; return o; }
 
+/* توحيد اسم المرحلة: من غير «ماتشات» + الاسم الرسمي */
+function normStage(n){
+  n = String(n || "").trim().replace(/^ماتشات\s*/, "");
+  if (/^جامعة وخريجين$/.test(n)) n = "شباب جامعة وخريجين";
+  return n;
+}
+
 var teams = [];      /* [{age_stage, team, leader}] */
 var photoData = "";
 
@@ -98,13 +105,8 @@ function loadStages(){
     .then(function(r){ return r.ok ? r.json() : []; })
     .then(function(a){
       var p = (a && a[0] && a[0].payload) ? JSON.parse(a[0].payload) : null;
-      var list = ((p && p.stages) || []).map(function(s){ return s && s.name ? String(s.name).trim() : ""; })
-        .map(function(n){
-          /* أسماء المراحل الرسمية — من غير كلمة «ماتشات» */
-          return n.replace(/^ماتشات\s*/, "")
-            .replace(/^جامعة وخريجين$/, "شباب جامعة وخريجين");
-        })
-        .filter(function(n, i){ return n && n.indexOf("نهائي") < 0; });
+      var list = ((p && p.stages) || []).map(function(s){ return s && s.name ? normStage(s.name) : ""; })
+        .filter(function(n){ return n && n.indexOf("نهائي") < 0; });
       list = list.filter(function(n, i){ return list.indexOf(n) === i; });
       if (!list.length) return;
       var sel = $("stage"), cur = sel.value;
@@ -120,7 +122,11 @@ function loadStages(){
 function loadTeams(){
   return fetch(SUPABASE_URL + "/rest/v1/rpc/mqs_teams", {method:"POST", headers:hdr(), body:"{}"})
     .then(function(r){ return r.ok ? r.json() : []; })
-    .then(function(a){ teams = Array.isArray(a) ? a : []; })
+    .then(function(a){
+      teams = Array.isArray(a) ? a : [];
+      /* الأسماء القديمة في السحابة تتطبّع عشان تظهر تحت المرحلة الصح */
+      teams.forEach(function(t){ if (t && t.age_stage) t.age_stage = normStage(t.age_stage); });
+    })
     .catch(function(){ teams = []; });
 }
 var teamsReady = Promise.all([loadStages(), loadTeams()]);

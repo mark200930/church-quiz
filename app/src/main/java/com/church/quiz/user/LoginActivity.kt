@@ -372,7 +372,7 @@ class LoginActivity : FxActivity() {
             startActivity(Intent(this, ImportActivity::class.java).putExtra("pick", true)) }, lp(w = M, t = 14))
         content.addView(tv("إعداد خدام الكنيسة", 11f, false, C.GREY)
             .apply { gravity = Gravity.CENTER }, lp(w = W, t = 20))
-        content.addView(tv("الإصدار 1.4  •  هوية جديدة وخط عربي", 10f, false, 0x991B3564.toInt())
+        content.addView(tv("الإصدار 1.7  •  تسجيل المخدومين والاعتماد والإشعارات", 10f, false, 0x991B3564.toInt())
             .apply { gravity = Gravity.CENTER }, lp(w = W, t = 6))
 
         root.addView(content)
