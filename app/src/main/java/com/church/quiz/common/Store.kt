@@ -309,10 +309,10 @@ object Store {
         migrateOldBackupHistory(c)
         val s = sp.getString("data", null)
         if (s == null) {
-            stages.add(StageDef(uid(), "ماتشات ابتدائي"))
-            stages.add(StageDef(uid(), "ماتشات اعدادي"))
-            stages.add(StageDef(uid(), "ماتشات ثانوي"))
-            stages.add(StageDef(uid(), "ماتشات جامعة وخريجين"))
+            stages.add(StageDef(uid(), "ابتدائي"))
+            stages.add(StageDef(uid(), "إعدادي"))
+            stages.add(StageDef(uid(), "ثانوي"))
+            stages.add(StageDef(uid(), "شباب جامعة وخريجين"))
                 stages.forEach { st ->
                 if (matches.none { it.stageId == st.id }) {
                     val base = st.name.replace("ماتشات ", "")
@@ -383,6 +383,8 @@ object Store {
 
             /* 🗑 شيل بند «المباريات النهائية» من بيانات النسخ القديمة (مرة واحدة) */
             migrateDropFinalStage()
+            /* 🏷 تنضيف أسماء المراحل: ابتدائي / إعدادي / ثانوي / شباب جامعة وخريجين */
+            migrateStageNames(c)
 
             var fixAdmins = false
             /* 🔐 شيل أي رمز افتراضي قديم (1234 / 2468) — لازم يتحدد رمز خاص */
@@ -446,6 +448,60 @@ object Store {
             }
             sp.edit().putBoolean("mig_final_stage_v16", true).apply()
         } catch (_: Exception) { }
+    }
+
+    /* ═══════════ أسماء المراحل الرسمية ═══════════
+       ابتدائي / إعدادي / ثانوي / شباب جامعة وخريجين — من غير كلمة «ماتشات». */
+    fun canonicalStageName(raw: String): String {
+        val n = raw.trim()
+        if (n.isBlank()) return n
+        val k = n.lowercase()
+            .replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
+            .replace("ة", "ه").replace("ى", "ي").replace("ـ", "")
+        return when {
+            k.contains("ابتدائ") -> "ابتدائي"
+            k.contains("اعداد") -> "إعدادي"
+            k.contains("ثانو") -> "ثانوي"
+            k.contains("جامع") || k.contains("خريج") -> "شباب جامعة وخريجين"
+            else -> n
+        }
+    }
+
+    /** تنضيف أسماء المراحل مرة واحدة + دمج أي مرحلتين بقوا بنفس الاسم */
+    private fun migrateStageNames(c: Context) {
+        if (sp.getBoolean("mig_stage_names_v17", false)) return
+        try {
+            var changed = false
+            stages.forEach { st ->
+                val canon = canonicalStageName(st.name)
+                if (canon != st.name) { st.name = canon; changed = true }
+            }
+            val keep = LinkedHashMap<String, StageDef>()
+            val dupIds = mutableListOf<String>()
+            stages.forEach { st ->
+                val first = keep[st.name.trim()]
+                if (first == null) keep[st.name.trim()] = st
+                else {
+                    matches.forEachIndexed { i, m ->
+                        if (m.stageId == st.id) matches[i] = MatchDef(m.id, first.id, m.name).apply {
+                            teamR = m.teamR; teamL = m.teamL
+                        }
+                    }
+                    entries.forEach { e -> e.questions.forEach { q ->
+                        if (q.stageId == st.id) q.stageId = first.id
+                    } }
+                    dupIds.add(st.id)
+                }
+            }
+            if (dupIds.isNotEmpty()) {
+                stages.removeAll { it.id in dupIds }
+                changed = true
+            }
+            if (changed) save()
+        } catch (_: Exception) { }
+        /* تسجيلات قديمة مكتوب فيها «جامعة وخريجين» أو «ماتشات ...» تتطبّع كمان */
+        try { RegistrationStore.migrateStageNames(c) } catch (_: Exception) { }
+        sp.edit().putBoolean("mig_stage_names_v17", true).apply()
     }
 
     private fun migrateImages(c: Context) {

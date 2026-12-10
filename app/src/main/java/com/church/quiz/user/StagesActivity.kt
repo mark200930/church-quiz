@@ -142,7 +142,10 @@ class StagesActivity : FxActivity() {
         val lg = AppLogo.view(this, 56)
         lg.background = rounded(Color.WHITE, 99); lg.clipToOutline = true; lg.elevation = dpf(8)
         hold.addView(lg, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER))
-        h.addView(hold, lp())
+        val topRow = FrameLayout(this)
+        topRow.addView(hold, FrameLayout.LayoutParams(dp(76), dp(76), Gravity.CENTER))
+        topRow.addView(notifBell(42), FrameLayout.LayoutParams(dp(42), dp(42), Gravity.TOP or Gravity.END))
+        h.addView(topRow, lp(w = M, h = dp(80)))
         lg.pulse()
 
         val hello = tv("مرحباً أ/ " + Session.name, 18f, true, C.PAPER)

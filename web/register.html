@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0F2040">
-<title>تسجيل فرق المسابقة</title>
+<title>تسجيل مخدومين المسابقة</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:22px 14px 40px;background:linear-gradient(180deg,#0F2040,#1B3564 55%,#0F2040);min-height:100vh;font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:#F7EFDC}
 .wrap{max-width:520px;margin:0 auto}
 .hero{text-align:center;margin:8px 0 20px}
-.badge{width:64px;height:64px;line-height:60px;margin:0 auto 12px;border:2px solid #C9A227;border-radius:50%;font-size:30px;color:#E7C568;background:rgba(201,162,39,.12)}
+.logo{width:104px;height:104px;object-fit:cover;border-radius:50%;border:3px solid #C9A227;background:#fff;padding:3px;box-shadow:0 6px 22px rgba(0,0,0,.35)}
 h1{font-size:22px;margin:0 0 6px;color:#fff}
 .muted{color:#C8D2E8;font-size:14px;line-height:1.6;margin:4px 0}
 form{background:rgba(255,255,255,.06);border:1px solid rgba(201,162,39,.45);border-radius:22px;padding:18px 16px}
@@ -28,11 +28,15 @@ button[disabled]{opacity:.6}
 .ok{background:rgba(46,139,87,.25);border:1px solid #2E8B57;display:block}
 .err{background:rgba(176,58,46,.25);border:1px solid #B03A2E;display:block}
 .hp{position:absolute;left:-9999px;opacity:0;height:0;width:0}
+.steps{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:14px 0 20px}
+.step{font-size:11.5px;font-weight:700;color:#E7C568;background:rgba(201,162,39,.12);border:1px solid rgba(201,162,39,.4);border-radius:99px;padding:6px 11px}
+.foot{text-align:center;font-size:11.5px;color:#8FA1C4;line-height:1.8;margin-top:22px}
 </style>
 </head>
 <body><div class="wrap">
-<div class="hero"><div class="badge">✝</div><h1>تسجيل فرق المسابقة</h1>
-<p class="muted">سجّل بياناتك عشان فريقك يشارك في المسابقة</p></div>
+<div class="hero"><img class="logo" src="logo.jpeg" alt="شعار المسابقة"><h1>تسجيل مخدومين المسابقة</h1>
+<p class="muted">سجّل بياناتك كمخدوم، وفريقك هيظهر في البرنامج بعد اعتماد الخادم</p></div>
+<div class="steps"><span class="step">١ • بياناتك</span><span class="step">٢ • فريقك</span><span class="step">٣ • صورتك</span></div>
 <form id="f" autocomplete="off">
 <label>الاسم الثلاثي *</label>
 <input id="name" required minlength="3" maxlength="60" placeholder="مثال: مينا سمير فايز">
@@ -46,7 +50,7 @@ button[disabled]{opacity:.6}
 <label>المرحلة العمرية *</label>
 <select id="stage" required>
   <option value="">— اختار المرحلة —</option>
-  <option>ابتدائي</option><option>إعدادي</option><option>ثانوي</option><option>جامعة وخريجين</option>
+  <option>ابتدائي</option><option>إعدادي</option><option>ثانوي</option><option>شباب جامعة وخريجين</option>
 </select>
 
 <div id="teamBox" class="hidden">
@@ -71,7 +75,9 @@ button[disabled]{opacity:.6}
 <input class="hp" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
 <button id="go" type="submit">✅ تسجيل</button>
 <div id="m" class="msg"></div>
-</form></div>
+</form>
+<div class="foot">التسجيل خاص بالمخدومين فقط — إضافة الأسئلة من شاشة الخادم في التطبيق.<br>لو حصلت أي مشكلة كلّم خادم المسابقة.</div>
+</div>
 <script>
 /* ⚙️ نفس القيم الموجودة في Cloud.kt */
 var SUPABASE_URL = "https://whatkhhednoyndjwzlil.supabase.co";
@@ -93,7 +99,13 @@ function loadStages(){
     .then(function(a){
       var p = (a && a[0] && a[0].payload) ? JSON.parse(a[0].payload) : null;
       var list = ((p && p.stages) || []).map(function(s){ return s && s.name ? String(s.name).trim() : ""; })
-        .filter(function(n){ return n && n.indexOf("نهائي") < 0; });
+        .map(function(n){
+          /* أسماء المراحل الرسمية — من غير كلمة «ماتشات» */
+          return n.replace(/^ماتشات\s*/, "")
+            .replace(/^جامعة وخريجين$/, "شباب جامعة وخريجين");
+        })
+        .filter(function(n, i){ return n && n.indexOf("نهائي") < 0; });
+      list = list.filter(function(n, i){ return list.indexOf(n) === i; });
       if (!list.length) return;
       var sel = $("stage"), cur = sel.value;
       sel.innerHTML = "";
@@ -195,7 +207,7 @@ $("f").addEventListener("submit", function(e){
   fetch(SUPABASE_URL + "/rest/v1/mqs_regs", {method:"POST", headers:h, body:JSON.stringify(b)})
     .then(function(r){
       if (r.ok) {
-        show("تم التسجيل بنجاح ✅ شكراً يا " + b.name + " — فريق " + b.team, true);
+        show("تم التسجيل بنجاح ✅ شكراً يا " + b.name + " — فريق " + b.team + " هيتعتمد قريباً ويظهر في البرنامج", true);
         $("f").reset(); photoData = ""; $("prev").style.display = "none"; $("teamBox").className = "hidden";
         teamsReady = loadTeams();
       } else if (r.status === 404) show("خدمة التسجيل لسه مش متفعّلة — كلّم الأدمن يشغّل إعداد قاعدة البيانات.", false);

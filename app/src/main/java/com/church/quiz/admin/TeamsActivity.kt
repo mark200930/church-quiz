@@ -295,6 +295,10 @@ class TeamsActivity : FxActivity() {
             elevation = dpf(6)
             setPadding(dp(12), dp(10), dp(12), dp(12)) }
 
+        /* تاريخ الماتشات — بيتعمل هنا عشان زرار «تفاصيل» يقدر يفتحه */
+        val histBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val letter = t.name.trim().take(1).uppercase()
@@ -309,6 +313,9 @@ class TeamsActivity : FxActivity() {
 
         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         info.addView(tv(t.name, 15.5f, true, Color.WHITE).apply { maxLines = 1 }, lp(w = M))
+        /* المرحلة ظاهرة على الكارت دايماً — مش محتاجة تفتح التفاصيل */
+        info.addView(tv("🏷 " + stageNameOf(t.stageId), 10.5f, false, goldL).apply { maxLines = 1 },
+            lp(w = M, t = 1))
         val statLine = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         statLine.addView(TextView(this).apply {
@@ -338,6 +345,19 @@ class TeamsActivity : FxActivity() {
         row.addView(ptsCard, lp(w = W, l = 8))
 
         row.addView(TextView(this).apply {
+            text = "تفاصيل"; textSize = 10f; setTextColor(goldL); gravity = Gravity.CENTER
+            setTypeface(appFont(), Typeface.BOLD)
+            background = rounded(0x22FFFFFF.toInt(), 99, 1, 0x40C9A227.toInt())
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            setOnClickListener {
+                val show = histBox.visibility == View.GONE
+                histBox.visibility = if (show) View.VISIBLE else View.GONE
+                if (show) histBox.entrance(0L, 14f)
+            }
+            pressScale()
+        }, lp(w = W, l = 6))
+
+        row.addView(TextView(this).apply {
             text = "⋯"; textSize = 19f; setTextColor(goldL); gravity = Gravity.CENTER
             background = rounded(0x22FFFFFF.toInt(), 99, 1, 0x40C9A227.toInt())
             setOnClickListener { teamSheet(t) }
@@ -346,8 +366,6 @@ class TeamsActivity : FxActivity() {
         card.addView(row)
 
         /* تاريخ الماتشات — بيفتح بالضغطة على الكارت */
-        val histBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         /* بيانات التسجيل: الأعضاء والتليفونات */
         val reg = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

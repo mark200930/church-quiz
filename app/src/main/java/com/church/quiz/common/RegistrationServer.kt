@@ -195,15 +195,11 @@ object RegistrationServer {
             ?: return resultPage("التسجيل مش كامل",
                 "<p>في بيانات ناقصة — ارجع وكمّلها وجرب تاني.</p>", false)
 
-        /* التسجيل بيتحوّل تلقائياً لفريق + عضو */
-        val applied = try { RegistrationStore.apply(ctx, r) } catch (_: Exception) { false }
-
-        val teamLine = if (applied) "فريق <b>" + esc(r.teamName) + "</b> اتسجل ✅"
-        else "فريق <b>" + esc(r.teamName) + "</b> اتسجل"
+        /* التسجيل بيستنى اعتماد الخادم — الفريق مايظهرش في البرنامج غير بعد الاعتماد */
         return resultPage("تم التسجيل بنجاح",
             "<p>شكراً يا <b>" + esc(r.name) + "</b>!</p>" +
-                "<p>" + teamLine + "</p>" +
-                "<p class=\"muted\">لو حبيت تسجل حد تاني من نفس التليفون اضغط «تسجيل تاني».</p>", true)
+                "<p>فريق <b>" + esc(r.teamName) + "</b> اتسجل في مرحلة <b>" + esc(age) + "</b> ✅</p>" +
+                "<p class=\"muted\">هيظهر فريقك في البرنامج بعد ما الخادم يعتمده. لو حبيت تسجل حد تاني من نفس التليفون اضغط «تسجيل تاني».</p>", true)
     }
 
     private fun dec(s: String): String = try {
@@ -212,7 +208,7 @@ object RegistrationServer {
 
     private fun formPage(ctx: Context?): String {
         val comp = try { Store.settings.compName.trim() } catch (_: Exception) { "" }
-        val title = if (comp.isBlank()) "تسجيل فرق المسابقة" else comp + " — تسجيل الفرق"
+        val title = if (comp.isBlank()) "تسجيل مخدومين المسابقة" else comp + " — تسجيل المخدومين"
         val teamNames = try {
             TeamsStore.all(ctx!!).map { it.name }.distinct().take(60)
         } catch (_: Exception) { emptyList<String>() }
@@ -222,7 +218,8 @@ object RegistrationServer {
             teamNames.forEach { dl.append("<option value=\"").append(esc(it)).append("\"></option>") }
             dl.append("</datalist>")
         }
-        val stageOpts = listOf("ابتدائي", "إعدادي", "ثانوي", "جامعة وخريجين")
+        val stageOpts = Store.stages.map { it.name }
+            .ifEmpty { listOf("ابتدائي", "إعدادي", "ثانوي", "شباب جامعة وخريجين") }
             .joinToString("") { "<option value=\"" + esc(it) + "\">" + esc(it) + "</option>" }
         val relOpts = listOf("خاص بي", "الأب", "الأم", "أحد الأقارب")
             .joinToString("") { "<option value=\"" + esc(it) + "\">" + esc(it) + "</option>" }
@@ -231,7 +228,7 @@ object RegistrationServer {
             "<div class=\"hero\">" +
                 "<div class=\"badge\">✝</div>" +
                 "<h1>" + esc(title) + "</h1>" +
-                "<p class=\"muted\">سجّل بياناتك عشان فريقك يشارك في المسابقة</p>" +
+                "<p class=\"muted\">سجّل بياناتك كمخدوم، وهيتضاف لفريقك بعد اعتماد الخادم</p>" +
                 "</div>" +
                 "<form method=\"POST\" action=\"/submit\" accept-charset=\"UTF-8\">" +
                 "<label>الاسم الثلاثي *</label>" +

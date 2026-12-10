@@ -362,6 +362,28 @@ object AppLogo {
     fun refresh() { checked = false; cache = null }
 }
 
+/* 🔔 زرار الإشعارات الموحّد — بيظهر عدد الإشعارات غير المقروءة */
+fun Activity.notifBell(sizeDp: Int = 44): View {
+    val unread = try { NotifStore.unread(this) } catch (_: Exception) { 0 }
+    val box = FrameLayout(this).apply {
+        background = rounded(0x22FFFFFF.toInt(), 99, 1, 0x60C9A227.toInt())
+        setOnClickListener {
+            Sfx.tick()
+            startActivity(android.content.Intent(this@notifBell, NotificationsActivity::class.java))
+        }
+        pressScale()
+    }
+    val inner = (sizeDp * 0.56f).toInt().coerceAtLeast(16)
+    box.addView(ico("bell", C.GOLDL, 2f), FrameLayout.LayoutParams(dp(inner), dp(inner), Gravity.CENTER))
+    if (unread > 0) box.addView(TextView(this).apply {
+        text = if (unread > 9) "9+" else unread.toString()
+        textSize = 8.5f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+        setTypeface(appFontBold(), Typeface.BOLD)
+        background = circle(0xFFB03A2E.toInt())
+    }, FrameLayout.LayoutParams(dp(19), dp(19), Gravity.TOP or Gravity.END))
+    return box
+}
+
 /* ═══════════════════════════════════════════════════════════════════════
    ✨ حزمة الفخامة — انتقالات شاشات ناعمة في كل التطبيق
    كل الشاشات بترث FxActivity بدل Activity والموجة الفاخرة بتنطلق لوحدها:

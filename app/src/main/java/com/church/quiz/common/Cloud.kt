@@ -106,6 +106,8 @@ object Cloud {
                 if (code in 200..299) {
                     val arr = try { JSONArray(txt) } catch (_: Exception) { JSONArray() }
                     var maxTs = last
+                    val known = RegistrationStore.all(ctx).map { it.id }.toMutableSet()
+                    val fresh = mutableListOf<RegistrationStore.Reg>()
                     for (i in 0 until arr.length()) {
                         val o = arr.optJSONObject(i) ?: continue
                         val ts = o.optLong("created_at", 0L)
@@ -113,10 +115,12 @@ object Cloud {
                             o.optString("name"), o.optString("phone"), o.optString("relation"),
                             o.optString("age_stage"), o.optString("team"), o.optString("leader"),
                             "online", o.optString("photo", ""))
-                        if (r != null && r.createdAt >= (if(force) 0L else last)) added++
+                        if (r != null && known.add(r.id)) { added++; fresh.add(r) }
                         if (ts > maxTs) maxTs = ts
                     }
-                    if (maxTs > last) sp(ctx).edit().putLong("regs_since", maxTs).apply()
+                    if (maxTs > last) sp(ctx).edit().putLong("regs_since", maxTs)
+                        .putLong("alert_regs_since", maxTs).apply()
+                    if (fresh.isNotEmpty()) notifyNewRegs(ctx, fresh)
                 } else {
                     err = when (code) {
                         400, 401, 403 -> "مفتاح الاستلام غلط"
@@ -133,6 +137,94 @@ object Cloud {
     private fun readAll(cn: HttpURLConnection): String {
         val s = if (cn.responseCode in 200..299) cn.inputStream else cn.errorStream
         return s?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+    }
+
+    /* ═════════════════ 🔔 الإشعارات ═════════════════ */
+
+    /** تنبيه الأدمن بتسجيلات المخدومين الجديدة — إشعار واحد لكل فريق */
+    fun notifyNewRegs(ctx: Context, fresh: List<RegistrationStore.Reg>) {
+        if (fresh.isEmpty()) return
+        val groups = fresh.groupBy { it.teamName.trim().ifBlank { it.name.trim() } }
+        groups.forEach { (team, list) ->
+            val stage = list.firstOrNull()?.ageStage.orEmpty().trim()
+            val first = list.first()
+            val id = "reg_" + first.id + "_" + first.createdAt
+            val title = "تسجيل مخدوم جديد"
+            val body = (if (list.size > 1) "${list.size} تسجيلات جديدة — " else "مخدوم سجّل — ") +
+                team + (if (stage.isNotBlank()) " • $stage" else "")
+            if (NotifStore.add(ctx, title, body, "reg", "regs", id))
+                Notifier.show(ctx, id, title, body, "regs")
+        }
+    }
+
+    /** تنبيه الأدمن بأسئلة وصلت من خادم */
+    private fun notifyFreshQuestions(ctx: Context, from: String, count: Int, at: Long) {
+        if (from.isBlank() || count <= 0) return
+        val id = "qn_" + from.trim() + "_" + at
+        val title = "أسئلة جديدة من " + from.trim()
+        val body = "$count سؤال وصلوا من الخادم — راجعهم من تبويب الخدام"
+        if (NotifStore.add(ctx, title, body, "q", "home", id))
+            Notifier.show(ctx, id, title, body, "home")
+    }
+
+    /** إرسال إشعار من الأدمن لكل الخدام أو لخادم واحد */
+    fun sendAdminNotif(ctx: Context, title: String, body: String, to: String,
+                       cb: (Boolean, String) -> Unit) {
+        if (!enabled) { cb(false, "المزامنة السحابية مش متفعّلة"); return }
+        if (title.isBlank() || body.isBlank()) { cb(false, "اكتب العنوان والرسالة"); return }
+        val id = "notif_" + System.currentTimeMillis() + "_" + (1000..9999).random()
+        val payload = JSONObject()
+            .put("t", title.trim()).put("b", body.trim())
+            .put("to", to.trim()).put("at", System.currentTimeMillis())
+            .put("by", Session.name.trim().ifBlank { "الأدمن" })
+            .toString()
+        pushSecure(ctx, id, "notif", payload) { ok, m ->
+            if (ok) {
+                /* الأدمن يشوف إشعاره هو كمان في المركز */
+                NotifStore.add(ctx, title.trim(), body.trim(), "admin", "home", id)
+            }
+            cb(ok, m)
+        }
+    }
+
+    /** سحب رسائل الأدمن — بتوصل للخدام حسب الاسم أو للكل */
+    fun pullAdminNotifs(ctx: Context, cb: ((Int) -> Unit)? = null) {
+        if (!enabled) { cb?.invoke(0); return }
+        query("kind=eq.notif&order=updated_at.desc&limit=80") { arr, _ ->
+            if (arr == null) { cb?.invoke(0); return@query }
+            val me = Session.name.trim().ifBlank { NotifStore.meName(ctx) }
+            var n = 0
+            for (i in 0 until arr.length()) {
+                val row = arr.optJSONObject(i) ?: continue
+                val id = row.optString("id"); if (id.isBlank()) continue
+                val at = row.optLong("updated_at", 0L)
+                val key = "nseen_" + id + "_" + at
+                if (sp(ctx).getBoolean(key, false)) continue
+                val o = try { JSONObject(row.optString("payload")) } catch (_: Exception) { continue }
+                val to = o.optString("to", "").trim()
+                if (to.isNotBlank() && !to.equals(me, ignoreCase = true)) continue
+                if (me.isBlank() && to.isNotBlank()) continue
+                sp(ctx).edit().putBoolean(key, true).apply()
+                val title = o.optString("t").ifBlank { "رسالة من الأدمن" }
+                val body = o.optString("b")
+                if (NotifStore.add(ctx, title, body, "admin", "home", id)) {
+                    n++
+                    Notifier.show(ctx, id, title, body, "home")
+                }
+            }
+            cb?.invoke(n)
+        }
+    }
+
+    /** مزامنة خفيفة في الخلفية (منبّه كل ١٥ دقيقة / بعد إعادة تشغيل الموبايل) */
+    fun bgSync(ctx: Context) {
+        if (!enabled) return
+        pullAdminNotifs(ctx)
+        val admin = NotifStore.isAdmin(ctx)
+        if (admin && regKey(ctx).isNotBlank()) {
+            pullRegistrations(ctx, false) { _, _ -> }
+            pullQuestions(ctx, false) { _, _ -> }
+        }
     }
 
     /** رفع صف (upsert) — cb(true,"") أو cb(false,سبب) على الـ UI thread */
@@ -235,7 +327,20 @@ object Cloud {
                 val k = "qat_" + id
                 if (!force && at != 0L && at == sp(ctx).getLong(k, -1L)) continue
                 val r = SyncPackage.applyQuestions(ctx, row.optString("payload"))
-                if (r.ok) { n++; e.putLong(k, at) }
+                if (r.ok) {
+                    n++; e.putLong(k, at)
+                    val from = try {
+                        JSONObject(row.optString("payload")).optString("from", "")
+                    } catch (_: Exception) { "" }
+                    val count = try {
+                        val es = JSONObject(row.optString("payload")).optJSONArray("entries")
+                        var c = 0
+                        if (es != null) for (j in 0 until es.length())
+                            c += es.optJSONObject(j)?.optJSONArray("questions")?.length() ?: 0
+                        c
+                    } catch (_: Exception) { 0 }
+                    notifyFreshQuestions(ctx, from.ifBlank { id.removePrefix("q_") }, count, at)
+                }
             }
             e.apply()
             cb(n, "")
@@ -306,6 +411,10 @@ object Cloud {
     /** بتتنادى مرة من App.onCreate */
     fun init(a: Application) {
         app = a
+        try {
+            Notifier.ensureChannel(a)
+            NotifSchedule.ensure(a)
+        } catch (_: Exception) { }
         if (!enabled) return
         /* 1) أي حفظ (سؤال جديد / تعديل أدمن) → مزامنة بعد 3 ثواني */
         Store.onSaved = { scheduleSync() }
@@ -371,6 +480,14 @@ object Cloud {
     private fun tick(now: Boolean) {
         val a = cur ?: return
         if (a.isFinishing || !enabled) return
+        pullAdminNotifs(a) { n -> if (n > 0 && !a.isFinishing) a.toast("وصلك إشعار جديد 🔔") }
+        /* الأدمن: سحب تسجيلات المخدومين الجديدة كل دورة عشان تظهر في مركز الإشعارات */
+        if (Store.isAdminSession() && regKey(a).isNotBlank()) {
+            pullRegistrations(a, false) { n, _ ->
+                if (n > 0 && !a.isFinishing)
+                    (a as? com.church.quiz.admin.RegistrationActivity)?.refresh()
+            }
+        }
         val reviewAdmin = !Store.isRoot() && Store.isAdminSession() && Store.can("review")
         if (Store.isRoot() || reviewAdmin) {
             /* الرئيسي وصاحب صلاحية المراجعة: يسحبوا أسئلة الخدام الجديدة.

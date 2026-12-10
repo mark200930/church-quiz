@@ -98,6 +98,9 @@ class AdminActivity : FxActivity() {
             .apply { gravity = Gravity.CENTER }, lp(w = W, t = 2))
         head.addView(titleBox, lp(w = 0, weight = 1f))
 
+        /* 🔔 مركز الإشعارات */
+        head.addView(notifBell(44), lp(w = dp(44), h = dp(44), r = 8))
+
         /* 🖼 شعار المسابقة في الهيدر — نفس هوية أيقونة التطبيق */
         val badge = FrameLayout(this)
         badge.addView(View(this).apply {
@@ -839,6 +842,13 @@ class AdminActivity : FxActivity() {
 
         box.addView(tv("المطلوب الآن", 15f, true, Color.WHITE), lp(b = 8, l = 4))
         var tasks = 0
+        val unread = try { NotifStore.unread(this) } catch (_: Exception) { 0 }
+        if (unread > 0) {
+            tasks++
+            box.addView(taskCard("🔔", "$unread إشعار جديد", "تسجيلات مخدومين، أسئلة خدام، ورسائل الأدمن", C.GOLD) {
+                startActivity(Intent(this, com.church.quiz.common.NotificationsActivity::class.java))
+            }, lp(b = 10))
+        }
         if (Store.matches.isEmpty() && Store.can("stages")) {
             tasks++
             box.addView(taskCard("🏗", "لا توجد ماتشات بعد", "أنشئ مرحلة وماتشاً من تبويب المراحل", C.GOLD) {

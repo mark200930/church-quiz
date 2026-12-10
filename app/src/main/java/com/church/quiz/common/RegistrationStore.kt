@@ -22,8 +22,20 @@ object RegistrationStore {
         val createdAt: Long,
         val applied: Boolean = false,
         val source: String = "link",
-        val photo: String = ""
+        val photo: String = "",
+        val rejected: Boolean = false
     )
+
+    /** تجميع تسجيلات المخدومين في كارت فريق واحد */
+    data class TeamGroup(
+        val team: String,
+        val stage: String,
+        val regs: List<Reg>
+    ) {
+        val approved: Boolean get() = regs.any { it.applied }
+        val pending: Int get() = regs.count { !it.applied && !it.rejected }
+        val rejectedAll: Boolean get() = regs.isNotEmpty() && regs.all { it.rejected }
+    }
 
     private fun p(c: Context) =
         c.applicationContext.getSharedPreferences("mqs_registration", Context.MODE_PRIVATE)
@@ -39,7 +51,8 @@ object RegistrationStore {
                     o.optString("id"), o.optString("n"), o.optString("ph"),
                     o.optString("rel"), o.optString("age"), o.optString("team"),
                     o.optString("lead"), o.optLong("at"), o.optBoolean("ok"),
-                    o.optString("src", "link"), o.optString("img", "")
+                    o.optString("src", "link"), o.optString("img", ""),
+                    o.optBoolean("rej", false)
                 ))
             }
         } catch (_: Exception) { }
@@ -54,7 +67,8 @@ object RegistrationStore {
                 .put("id", r.id).put("n", r.name).put("ph", r.phone)
                 .put("rel", r.relation).put("age", r.ageStage).put("team", r.teamName)
                 .put("lead", r.leaderName).put("at", r.createdAt)
-                .put("ok", r.applied).put("src", r.source).put("img", r.photo))
+                .put("ok", r.applied).put("src", r.source).put("img", r.photo)
+                .put("rej", r.rejected))
         }
         p(c).edit().putString("regs_v1", arr.toString()).apply()
     }
@@ -94,11 +108,66 @@ object RegistrationStore {
         save(c, list)
     }
 
+    @Synchronized
+    fun markRejected(c: Context, id: String, rejected: Boolean) {
+        val list = all(c)
+        list.forEachIndexed { i, r ->
+            if (r.id == id) list[i] = r.copy(rejected = rejected, applied = if (rejected) false else r.applied)
+        }
+        save(c, list)
+    }
+
+    /** كل تسجيلات الفرق مجمّعة — الكارت بيظهر باسم الفريق والمرحلة */
+    @Synchronized
+    fun teamGroups(c: Context): List<TeamGroup> {
+        val list = all(c).filter { it.teamName.isNotBlank() }
+        val out = list.groupBy { r ->
+            r.teamName.trim().lowercase() + "|" + norm(Store.canonicalStageName(r.ageStage))
+        }.map { (_, regs) ->
+            val sorted = regs.sortedByDescending { it.createdAt }
+            val first = sorted.first()
+            TeamGroup(first.teamName.trim(), Store.canonicalStageName(first.ageStage), sorted)
+        }
+        val order = Store.stages.map { norm(it.name) }
+        return out.sortedWith(compareBy(
+            { order.indexOf(norm(it.stage)).let { i -> if (i < 0) 999 else i } },
+            { it.team.lowercase() }
+        ))
+    }
+
+    /** اعتماد فريق بالكامل (كل تسجيلاته غير المرفوضة) — الفريق يظهر في البرنامج بعد كده */
+    @Synchronized
+    fun approveTeam(c: Context, team: String, stage: String): Int {
+        val canon = norm(Store.canonicalStageName(stage))
+        var n = 0
+        all(c).filter {
+            it.teamName.trim().equals(team.trim(), ignoreCase = true) &&
+                (canon.isBlank() || norm(Store.canonicalStageName(it.ageStage)) == canon) &&
+                !it.rejected && !it.applied
+        }.forEach { if (apply(c, it)) n++ }
+        return n
+    }
+
+    /** رفض فريق — التسجيلات تفضل للسجل بس الفريق مايظهرش في البرنامج */
+    @Synchronized
+    fun rejectTeam(c: Context, team: String, stage: String) {
+        val canon = norm(Store.canonicalStageName(stage))
+        val list = all(c)
+        list.forEachIndexed { i, r ->
+            if (r.teamName.trim().equals(team.trim(), ignoreCase = true) &&
+                (canon.isBlank() || norm(Store.canonicalStageName(r.ageStage)) == canon) &&
+                !r.applied) {
+                list[i] = r.copy(rejected = true)
+            }
+        }
+        save(c, list)
+    }
+
     /** المرحلة العمرية → مرحلة المسابقة (بالاسم أو بالاحتواء — مع تجاهل الهمزات والمسافات) */
     fun stageIdFor(c: Context, age: String): String {
         val raw = age.trim()
         if (raw.isBlank()) return ""
-        val a = norm(raw)
+        val a = norm(Store.canonicalStageName(raw))
         val stages = Store.stages
         stages.firstOrNull { norm(it.name) == a }?.let { return it.id }
         stages.firstOrNull {
@@ -109,6 +178,21 @@ object RegistrationStore {
             sn.isNotBlank() && (sn.contains(a) || a.contains(sn))
         }?.let { return it.id }
         return ""
+    }
+
+    /** تطبيع أسماء المراحل في التسجيلات القديمة — مرة واحدة */
+    @Synchronized
+    fun migrateStageNames(c: Context) {
+        if (p(c).getBoolean("mig_stage_names_v17", false)) return
+        try {
+            var changed = false
+            val out = all(c).map { r ->
+                val canon = Store.canonicalStageName(r.ageStage)
+                if (canon != r.ageStage) { changed = true; r.copy(ageStage = canon) } else r
+            }
+            if (changed) save(c, out)
+        } catch (_: Exception) { }
+        p(c).edit().putBoolean("mig_stage_names_v17", true).apply()
     }
 
     /** تحويل تسجيل لفريق وعضو — بيرجع true لو اتطبّق */
@@ -123,7 +207,7 @@ object RegistrationStore {
             }?.let { sid = it.stageId }
         }
         /* لو المرحلة العمرية دي مش موجودة في البرنامج? نضيفها تلقائيًا عشان الفريق يترتب صح */
-        val stageName = r.ageStage.trim()
+        val stageName = Store.canonicalStageName(r.ageStage)
         if (sid.isBlank() && stageName.isNotBlank()) {
             val st = Store.stages.firstOrNull { it.name.trim().equals(stageName, ignoreCase = true) }
                 ?: StageDef(uid(), stageName).also { Store.stages.add(it); Store.save() }
@@ -156,7 +240,7 @@ object RegistrationStore {
     @Synchronized
     fun applyAllNew(c: Context): Int {
         var n = 0
-        all(c).filter { !it.applied }.forEach { if (apply(c, it)) n++ }
+        all(c).filter { !it.applied && !it.rejected }.forEach { if (apply(c, it)) n++ }
         return n
     }
 
@@ -203,7 +287,7 @@ object RegistrationStore {
             sb.append(csv(r.name)).append(',').append(csv(r.phone)).append(',')
                 .append(csv(r.relation)).append(',').append(csv(r.ageStage)).append(',')
                 .append(csv(r.teamName)).append(',').append(csv(r.leaderName)).append(',')
-                .append(if (r.applied) "مضاف" else "جديد").append('\n')
+                .append(if (r.applied) "معتمد" else if (r.rejected) "مرفوض" else "جديد").append('\n')
         }
         return sb.toString()
     }

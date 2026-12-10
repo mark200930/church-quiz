@@ -30,6 +30,14 @@ class LoginActivity : FxActivity() {
         /* الكيبورد ميغطيش حقل الرمز */
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         Sfx.loadMuted(this)
+        /* 🔔 إذن الإشعارات (أندرويد 13+) */
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 771)
+            }
+        } catch (_: Exception) { }
 
         val stage = FrameLayout(this).apply {
             background = vgrad3(0xFF081326.toInt(), 0xFF17305C.toInt(), 0xFFF5F6FA.toInt())
@@ -326,6 +334,12 @@ class LoginActivity : FxActivity() {
             }
             Session.name = n; Session.subject = subject; Session.stageId = ""
             Sfx.go()
+
+            /* 🔔 هوية الجهاز — عشان الإشعارات الموجّهة والتنبيهات في الخلفية */
+            try {
+                NotifStore.setIdentity(this, n, Session.adminRole.isNotBlank())
+                Cloud.pullAdminNotifs(this) { }
+            } catch (_: Exception) { }
 
             /* افتكر آخر دخول — المادة بقت بتتحدد من الاسم لوحدها */
             prefs.edit().putString("lastName", n).apply()
