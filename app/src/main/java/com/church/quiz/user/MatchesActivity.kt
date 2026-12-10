@@ -117,12 +117,12 @@ class MatchesActivity : FxActivity() {
         logs = MatchLog.all(this).associateBy { it.id }
         val list = Store.matches.filter { it.stageId == stage.id }
         if (list.isEmpty()) {
-            content.addView(PTextView(this).apply {
-                text = if (canManage) "لا توجد ماتشات — اضغط «إضافة ماتش جديد»"
-                else "لم يضف الأدمن ماتشات في هذه المرحلة بعد"
-                textSize = 13.5f; setTextColor(0xAAFFFFFF.toInt())
-                gravity = Gravity.CENTER
-            }, lp(w = W, b = 10))
+            content.addView(emptyState(
+                "flag",
+                if (canManage) "مفيش ماتشات لسه" else "الأدمن لسه مضافش ماتشات",
+                if (canManage) "اضغط «إضافة ماتش جديد» وابدأ التحضير"
+                else "هتلاقي ماتشات المرحلة هنا أول ما تتضاف"
+            ), lp(w = M, b = 10))
         }
         list.forEachIndexed { i, m ->
             content.addView(matchRow(m, i), lp(w = M, b = 12))

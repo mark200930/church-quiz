@@ -94,20 +94,27 @@ class AdminActivity : FxActivity() {
         titleBox.addView(tv(
             if (Store.isRoot()) "لوحة الأدمن الرئيسي" else "لوحة " + Session.adminRole,
             17f, true, Color.WHITE).apply { gravity = Gravity.CENTER }, lp(w = W))
-        titleBox.addView(tv("عباقرة الكنيسة • الموسم الرابع", 11f, false, C.GOLDL)
+        titleBox.addView(tv(Store.settings.seasonName + " • لوحة التحكم", 11f, false, C.GOLDL)
             .apply { gravity = Gravity.CENTER }, lp(w = W, t = 2))
         head.addView(titleBox, lp(w = 0, weight = 1f))
 
-        val badge = TextView(this).apply {
+        /* 🖼 شعار المسابقة في الهيدر — نفس هوية أيقونة التطبيق */
+        val badge = FrameLayout(this)
+        badge.addView(View(this).apply {
+            background = circle(0x1FC9A227, 2, C.GOLD)
+        }, FrameLayout.LayoutParams(dp(50), dp(50), Gravity.CENTER))
+        val badgeLogo = AppLogo.view(this, 42)
+        badge.addView(badgeLogo, FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER))
+        badge.addView(TextView(this).apply {
             text = if (Store.isRoot()) "👑" else "🛡"
-            textSize = 20f; gravity = Gravity.CENTER
-            background = rounded(0x33C9A227.toInt(), 99, 2, 0x80C9A227.toInt())
-            minHeight = dp(44); minWidth = dp(44)
-        }
-        head.addView(badge, lp(w = dp(44), h = dp(44)))
+            textSize = 9f; gravity = Gravity.CENTER
+            background = circle(C.GOLD)
+            elevation = dpf(3)
+        }, FrameLayout.LayoutParams(dp(19), dp(19), Gravity.BOTTOM or Gravity.START))
+        head.addView(badge, lp(w = dp(50), h = dp(50)))
         root.addView(head, lp(b = 10))
         head.entrance(0L, -24f)
-        badge.pulse()
+        badgeLogo.pulse()
 
         statsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         refreshStats()
@@ -149,14 +156,25 @@ class AdminActivity : FxActivity() {
     }
 
     /* ================= مكوّنات مشتركة ================= */
-    private fun statChip(icon: String, num: String, label: String): View {
+    private fun statChip(icon: String, num: Int, label: String, onTap: (() -> Unit)? = null): View {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            background = rounded(0x1AFFFFFF.toInt(), 16, 1, 0x40C9A227.toInt())
-            setPadding(dp(6), dp(9), dp(6), dp(9))
+            background = rounded(0x1AFFFFFF.toInt(), 18, 1, 0x40C9A227.toInt())
+            setPadding(dp(6), dp(10), dp(6), dp(10))
+            if (onTap != null) {
+                isClickable = true
+                setOnClickListener { Sfx.tick(); onTap() }
+                pressScale()
+            }
         }
-        c.addView(tv(num, 18f, true, C.GOLDL).apply { gravity = Gravity.CENTER }, lp(w = W))
-        c.addView(tv(icon + " " + label, 10.5f, false, C.CREAM).apply { gravity = Gravity.CENTER }, lp(w = W, t = 1))
+        c.addView(TextView(this).apply {
+            text = icon; textSize = 12f; gravity = Gravity.CENTER
+            background = circle(0x26C9A227, 1, 0x66C9A227.toInt())
+        }, lp(w = dp(28), h = dp(28)))
+        val n = tv("0", 18f, true, C.GOLDL).apply { gravity = Gravity.CENTER }
+        n.countUp(num)
+        c.addView(n, lp(w = W, t = 5))
+        c.addView(tv(label, 10.5f, false, C.CREAM).apply { gravity = Gravity.CENTER }, lp(w = W, t = 1))
         return c
     }
 
@@ -406,12 +424,15 @@ class AdminActivity : FxActivity() {
     /* ================= أرقام حيّة + تراجع ================= */
     private fun refreshStats() {
         statsRow.removeAllViews()
-        statsRow.addView(statChip("🧑‍🤝‍🧑", Store.settings.servants.size.toString(), "خادم"),
-            lp(w = 0, weight = 1f, r = 4))
-        statsRow.addView(statChip("🏆", Store.stages.size.toString(), "مرحلة"),
-            lp(w = 0, weight = 1f, l = 2, r = 2))
-        statsRow.addView(statChip("🎮", Store.matches.size.toString(), "ماتش"),
-            lp(w = 0, weight = 1f, l = 4))
+        statsRow.addView(statChip("🧑‍🤝‍🧑", Store.settings.servants.size, "خادم") {
+            selectTab("servants")
+        }, lp(w = 0, weight = 1f, r = 4))
+        statsRow.addView(statChip("🏆", Store.stages.size, "مرحلة") {
+            selectTab("stages")
+        }, lp(w = 0, weight = 1f, l = 2, r = 2))
+        statsRow.addView(statChip("🎮", Store.matches.size, "ماتش") {
+            selectTab("inbox")
+        }, lp(w = 0, weight = 1f, l = 4))
     }
 
     private fun buildUndoBar(): LinearLayout {
@@ -790,6 +811,7 @@ class AdminActivity : FxActivity() {
         /* 📊 لوحة الجاهزية: حلقة كبيرة + ثلاث مؤشرات واضحة */
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(AppLogo.view(this, 40), lp(w = dp(44), h = dp(44), r = 12))
         val txtCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         txtCol.addView(tv("جاهزية المسابقة", 15f, true, C.CREAM))
         txtCol.addView(tv(if (total > 0) "" + filled + " من " + total + " سؤالاً جاهزاً"
@@ -915,6 +937,10 @@ class AdminActivity : FxActivity() {
             tc.addView(chipBtn("إدارة الفرق ودرجاتها ‹", bg = C.GOLD, fg = C.NAVYD) {
                 startActivity(Intent(this, TeamsActivity::class.java))
             }, lp(w = M))
+            if (Store.can("regs"))
+                tc.addView(chipBtn("📝  التسجيل الذاتي والـ QR", bg = 0x332E8B57.toInt(), fg = Color.WHITE) {
+                    startActivity(Intent(this, RegistrationActivity::class.java))
+                }, lp(w = M, t = 6))
             box.addView(tc, lp(b = 14))
             tc.entrance(160L, 30f)
         }
@@ -1278,7 +1304,9 @@ class AdminActivity : FxActivity() {
         PermDef("pin", "🛡", "الأدمن الفرعي", "إنشاء أدمن فرعي تاني",
             { a.canPin }, { a.canPin = it }),
         PermDef("export", "🎬", "العرض والتصدير", "يوم المسابقة والبوربوينت",
-            { a.canExport }, { a.canExport = it }))
+            { a.canExport }, { a.canExport = it }),
+        PermDef("regs", "📝", "تسجيل الفرق", "مراجعة تسجيلات الفرق/QR",
+            { a.canRegs }, { a.canRegs = it }))
 
     private fun permCount(a: AdminAccount) = permDefs(a).count { it.get() }
 
@@ -1621,10 +1649,27 @@ class AdminActivity : FxActivity() {
             val uri = data?.data ?: return
             val s = Sfx.importCustom(this, uri)
             if (s != null) {
-                renderSubjects()
-                toast("اتضافت للمكتبة: " + s.name + " 🎵 — اختارها للسؤال أو الإجابة")
+                if (pendingMusicSlot == 0 || pendingMusicSlot == 1) {
+                    val isAns = pendingMusicSlot == 1
+                    Sfx.activateCustom(this, s.path, isAns)
+                    Sfx.slotAnswer = isAns
+                    Sfx.setMusicVolume(if (isAns) Store.aMusicVol else Store.qMusicVol)
+                    Sfx.autoStopSec = Store.musicDurSec
+                    if (Store.showMusicOn) Sfx.startMusic(this)
+                    pendingMusicSlot = -1
+                    renderSubjects()
+                    toast("تم اختيار الملف لموسيقى " + (if (isAns) "الإجابة" else "السؤال") + " ✅")
+                } else {
+                    renderSubjects()
+                    toast("اتضافت للمكتبة: " + s.name + " 🎵")
+                }
                 musicSheet()
             } else toast("مشكلة في تحميل الملف — جرّب ملف صوت تاني")
+        }
+        if (requestCode == 4712 && resultCode != RESULT_OK) {
+            val back = pendingMusicSlot
+            pendingMusicSlot = -1
+            if (back >= 0) musicSheet()
         }
     }
 
@@ -1712,6 +1757,82 @@ class AdminActivity : FxActivity() {
     }
 
     private var pendingLabel = ""
+
+    /* اختيار مصدر لموسيقى السؤال/الإجابة: ملف من الجهاز أو من الموجود (مكتبة/ستايلات) */
+    private fun pickMusicSource(isAnswer: Boolean) {
+        val title = "موسيقى " + if (isAnswer) "الإجابة" else "السؤال"
+        openSheet("🎼", title, "اختار من ملفات الجهاز أو من الموجود") { content, foot, dlg ->
+            content.addView(btn("📁 اختيار ملف من الجهاز", bg = C.GOLD, fg = C.NAVYD, r = 14) {
+                pendingMusicSlot = if (isAnswer) 1 else 0
+                dlg.dismiss()
+                val i = Intent(Intent.ACTION_GET_CONTENT).apply { type = "audio/*" }
+                startActivityForResult(Intent.createChooser(i, "اختيار ملف الموسيقى"), 4712)
+            }, lp(w = M, b = 8))
+            content.addView(btn("🎼 اختيار ستايل جاهز", bg = 0x141F7A8C.toInt(), fg = Color.WHITE, r = 14) {
+                dlg.dismiss(); pickStyleFor(isAnswer)
+            }, lp(w = M, b = 10))
+
+            content.addView(tv("أو اختار من مكتبتك (الملفات اللي ضفتها قبل كده):", 11.5f, true, C.INK), lp(w = M, b = 6))
+            val songs = Sfx.library()
+            if (songs.isEmpty()) {
+                content.addView(tv("مفيش ملفات في المكتبة لسه. اختار «ملف من الجهاز» وهيتضاف تلقائياً.",
+                    10.5f, false, C.GREY).apply { gravity = Gravity.CENTER; background = rounded(0xFFF1E9D2.toInt(), 12)
+                    setPadding(dp(10), dp(8), dp(10), dp(8)) }, lp(w = M, b = 6))
+            } else {
+                songs.forEach { sg ->
+                    val on = Sfx.activeName(isAnswer) == java.io.File(sg.path).name
+                    val r = LinearLayout(this).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        background = rounded(C.BG, 14); setPadding(dp(12), dp(9), dp(12), dp(9)) }
+                    r.addView(tv(sg.name, 12.5f, true, C.INK).apply { maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END }, lp(w = 0, weight = 1f))
+                    r.addView(chipBtn(if (on) "مختار" else "اختيار", bg = if (on) C.GOLD else C.SELBG, fg = C.NAVYD) {
+                        Sfx.activateCustom(this, sg.path, isAnswer)
+                        Sfx.slotAnswer = isAnswer
+                        Sfx.setMusicVolume(if (isAnswer) Store.aMusicVol else Store.qMusicVol)
+                        Sfx.autoStopSec = Store.musicDurSec
+                        if (Store.showMusicOn) Sfx.startMusic(this)
+                        dlg.dismiss(); musicSheet(); toast("تم الاختيار ✅")
+                    }, lp(w = W, l = 8))
+                    content.addView(r, lp(w = M, b = 6))
+                }
+            }
+
+            val active = Sfx.activeName(isAnswer)
+            if (active.isNotEmpty()) {
+                content.addView(chipBtn("إرجاع للستايل الجاهز (بدل الملف)", bg = 0x14B03A2E.toInt(), fg = C.RED) {
+                    Sfx.clearSlotCustom(this, isAnswer)
+                    dlg.dismiss(); musicSheet(); toast("رجعنا للستايل الجاهز")
+                }, lp(w = M, t = 6))
+            }
+            foot.addView(btn("رجوع", bg = C.SELBG, fg = C.NAVY, r = 14) { dlg.dismiss(); musicSheet() }, lp(w = M))
+        }
+    }
+
+    private fun pickStyleFor(isAnswer: Boolean) {
+        val title = "ستايل " + if (isAnswer) "الإجابة" else "السؤال"
+        openSheet("🎼", title, "اختار ستايل جاهز") { content, foot, dlg ->
+            Sfx.STYLE_NAMES.forEachIndexed { i, nm ->
+                val cur = if (isAnswer) Store.aMusicStyle else Store.qMusicStyle
+                val on = i == cur && Sfx.activeName(isAnswer).isEmpty()
+                val r = LinearLayout(this).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = rounded(if (on) C.SELBG else C.BG, 14); setPadding(dp(12), dp(10), dp(12), dp(10)) }
+                r.addView(tv(nm, 13.5f, true, C.INK), lp(w = 0, weight = 1f))
+                r.addView(chipBtn(if (on) "مفعّل" else "اختيار", bg = if (on) C.GOLD else 0xFFEDF0F6.toInt(), fg = C.NAVYD) {
+                    Sfx.clearSlotCustom(this, isAnswer)
+                    if (isAnswer) Store.aMusicStyle = i else Store.qMusicStyle = i
+                    Store.saveUiPrefs(); Sfx.slotAnswer = isAnswer
+                    Sfx.setStyle(this, i); Sfx.setMusicVolume(if (isAnswer) Store.aMusicVol else Store.qMusicVol)
+                    Sfx.autoStopSec = Store.musicDurSec
+                    if (Store.showMusicOn) Sfx.startMusic(this)
+                    dlg.dismiss(); musicSheet(); Sfx.tick()
+                }, lp(w = W, l = 8))
+                content.addView(r, lp(w = M, b = 6))
+            }
+            foot.addView(btn("رجوع", bg = C.SELBG, fg = C.NAVY, r = 14) { dlg.dismiss(); pickMusicSource(isAnswer) }, lp(w = M))
+        }
+    }
 
     private fun sceneLibPicker(key: String, label: String, role: Int) {
         openSheet("🎵", "مكتبتي", Store.ROLE_NAMES[role] + " — " + label) { content, foot, dlg ->
@@ -1825,8 +1946,8 @@ class AdminActivity : FxActivity() {
             t != null && System.currentTimeMillis() - t.time < 24L * 3600L * 1000L
         } catch (_: Exception) { false }
         val items = listOf(
-            Item(st.pin != "1234", "رمز الأدمن الرئيسي",
-                if (st.pin != "1234") "تم تغيير الرمز الافتراضي" else "ما زال الرمز الافتراضي — غيّره الآن") { pinSheet() },
+            Item(st.pin.isNotBlank() && st.pin != "1234" && st.pin != "2468", "رمز الأدمن الرئيسي",
+                if (st.pin.isNotBlank() && st.pin != "1234" && st.pin != "2468") "الرمز مضبوط" else "ما زال غير مضبوط — اضبطه الآن") { pinSheet() },
             Item(unbound.isEmpty(), "ربط الخدام بالمواد",
                 if (unbound.isEmpty()) "كل الخدام مرتبطون بمواد" else "" + unbound.size + " خادم بلا مادة") { selectTab("servants") },
             Item(Store.matches.isNotEmpty(), "الماتشات",
@@ -1893,7 +2014,7 @@ class AdminActivity : FxActivity() {
 
         hero.addView(tv(Store.settings.compName, 19f, true, C.GOLDL)
             .apply { gravity = Gravity.CENTER }, lp(w = M, t = 10))
-        hero.addView(tv("الموسم الرابع  ✦  إعدادات النظام", 11.5f, false, C.CREAM)
+        hero.addView(tv(Store.settings.seasonName + "  ✦  إعدادات النظام", 11.5f, false, C.CREAM)
             .apply { gravity = Gravity.CENTER }, lp(w = M, t = 3))
         hero.addView(statStrip(listOf(
             Store.settings.subjects.size.toString() to "مادة",
@@ -1919,18 +2040,32 @@ class AdminActivity : FxActivity() {
                     Store.settings.compName = n; Store.save(); renderSubjects(); toast("تم التحديث ✅")
                 }
             },
+            setRow("🗓", "اسم الموسم", "يظهر في الدخول وشاشة العرض", 0x14C9A227.toInt(),
+                value = Store.settings.seasonName) {
+                if (!root) { toast("متاح للأدمن الرئيسي فقط"); return@setRow }
+                textDialog("اسم الموسم", "مثال: الموسم الخامس", Store.settings.seasonName, "حفظ") { n ->
+                    if (n.isNotBlank()) { Store.settings.seasonName = n.trim(); Store.save(); renderSubjects(); toast("تم التحديث ✅") }
+                }
+            },
+            setRow("✦", "سطر الافتتاحية", "شعار/آية اختيارية تظهر تحت اسم المسابقة في الغلاف", 0x14C9A227.toInt(),
+                value = Store.settings.coverNote.ifBlank { "بدون" }) {
+                if (!root) { toast("متاح للأدمن الرئيسي فقط"); return@setRow }
+                textDialog("سطر الافتتاحية", "مثال: كلوا واشربوا لمجد الله — اتركه فاضي للإخفاء", Store.settings.coverNote, "حفظ") { n ->
+                    Store.settings.coverNote = n.trim(); Store.save(); renderSubjects(); toast("تم الحفظ ✅")
+                }
+            },
             setRow("🖼", "شعار المسابقة", "الدخول • العرض • البوربوينت", 0x141F7A8C.toInt()) {
                 if (root) logoSheet() else toast("متاح للأدمن الرئيسي فقط")
             },
-            setRow("📋", "الفقرات — المؤقّت • النقاط • الموسيقى", "ضبط وقت كل فقرة ودرجاتها وموسيقاها", 0x147A4B9C.toInt(),
+            setRow("📋", "الفقرات", "ضبط وقت كل فقرة ودرجاتها وموسيقاها", 0x147A4B9C.toInt(),
                 value = Store.sections.size.toString() + " فقرة") { sectionsSheet() })
         box.addView(g1, lp(b = 16))
         g1.entrance(60L, 22f)
 
-        /* ===== ✦ الموسيقى والصوت — بند مستقل ═══ */
-        box.addView(ornTitle("الموسيقى والصوت"), lp(w = M, b = 8))
+        /* ===== ✦ الصوت وشاشة العرض — بند مستقل ═══ */
+        box.addView(ornTitle("الصوت وشاشة العرض"), lp(w = M, b = 8))
         val gm = groupCard(
-            setRow("🎵", "الموسيقي", "تشغيل • المستويات • ستايلات • مكتبتك • وموسيقى كل فقرة جواه",
+            setRow("🎵", "الموسيقى", "التشغيل • ملف/ستايل لكل شريحة • التعلية والتوطية • المؤثرات",
                 0x147A4B9C.toInt(),
                 value = if (Store.showMusicOn) "شغّالة ✓" else "مقفولة") { musicSheet() },
             setRow("🔠", "حجم خط شاشة العرض", "تكبير أو تصغير خط السؤال والإجابة في القاعة",
@@ -1947,7 +2082,8 @@ class AdminActivity : FxActivity() {
             value = Store.settings.subjects.size.toString() + " مواد") { subjectsSheet() })
         if (root) {
             g2rows.add(setRow("🔑", "الرمز الرئيسي", "رمز دخول لوحة الأدمن", 0xFF1B3564.toInt(),
-                value = "•".repeat(Store.settings.pin.length.coerceIn(4, 8))) { pinSheet() })
+                value = if (Store.settings.pin.isBlank() || Store.settings.pin == "1234" || Store.settings.pin == "2468")
+                    "غير مضبوط" else "مضبوط ✓") { pinSheet() })
             g2rows.add(setRow("👑", "الأدمن الفرعي", "الحسابات • الصلاحيات • رموز الدخول",
                 0x147A4B9C.toInt(), value = Store.admins.size.toString() + " حساب") { selectTab("admins") })
         }
@@ -1998,14 +2134,21 @@ class AdminActivity : FxActivity() {
             g3.entrance(180L, 22f)
         }
 
-        box.addView(tv("عباقرة الكنيسة • الموسم الرابع", 10.5f, false, 0x66FFFFFF.toInt())
-            .apply { gravity = Gravity.CENTER }, lp(w = M, t = 2))
+        /* ===== ✦ معلومات التطبيق — الإصدار + التحديث من السحابة ===== */
+        box.addView(ornTitle("معلومات التطبيق"), lp(w = M, b = 8))
+        val g4 = groupCard(
+            setRow("ℹ️", "عن التطبيق", "الإصدار الحالي • التحديثات • حالة المزامنة",
+                0xFF1B3564.toInt(), value = "v" + appVersion()) { aboutSheet() })
+        box.addView(g4, lp(b = 16))
+        g4.entrance(210L, 22f)
     }
 
-    /* 🎵 الموسيقي — بند مستقل: تشغيل • ستايل ومستوى السؤال والإجابة • المؤثرات والتايمر • المدة • مكتبة موسيقى من الجهاز */
+    /* 🎵 الموسيقى — بند مستقل: تشغيل • ستايل ومستوى السؤال والإجابة • المؤثرات والتايمر • المدة • مكتبة موسيقى من الجهاز */
+    private var pendingMusicSlot = -1 // 0=question 1=answer
+
     private fun musicSheet() {
-        openSheet("🎵", "الموسيقي والصوت",
-            "ستايلات جاهزة • مستويات الصوت • مكتبتك • وموسيقى كل فقرة") { content, foot, dlg ->
+        openSheet("🎵", "الموسيقى والصوت",
+            "اضبط اللي مهم بسرعة — والاختيارات التفصيلية متاحة عند الحاجة") { content, foot, dlg ->
 
             /* مفتاح التشغيل العام */
             val onRow = LinearLayout(this).apply {
@@ -2032,120 +2175,131 @@ class AdminActivity : FxActivity() {
             }.view, lp(w = W))
             content.addView(onRow, lp(w = M, b = 10))
 
-            /* 🔊 شريحة مستوى فخمة: − + وشريط مخصوص بمقبض دهبي يتحرك بإيدك */
-            fun vSlider(label: String, sub: String, tint: Int, initPct: Int, onChange: (Int) -> Unit): View {
-                val b = LinearLayout(this).apply {
+            content.addView(tv("اضبط الأساسيات هنا. لكل حاجة زر «اختيار من ملفات الجهاز» + «اختيار من الموجود».",
+                10.5f, false, C.GREY).apply { setLineSpacing(0f, 1.2f) }, lp(w = M, b = 10))
+
+            fun slotCard(title: String, icon: String, tint: Int, isAnswer: Boolean): View {
+                val card = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    background = rounded(C.BG, 16); setPadding(dp(14), dp(11), dp(14), dp(14)) }
+                    background = rounded(C.BG, 16); setPadding(dp(14), dp(12), dp(14), dp(12)) }
                 val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
                 top.addView(TextView(this).apply {
-                    text = "🔊"; textSize = 13f; gravity = Gravity.CENTER
+                    text = icon; textSize = 14f; gravity = Gravity.CENTER
                     background = circle(tint)
-                }, lp(w = dp(34), h = dp(34), r = 10))
+                }, lp(w = dp(36), h = dp(36), r = 10))
+                val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                col.addView(tv(title, 14f, true, C.INK))
+                val active = Sfx.activeName(isAnswer)
+                val styleName = Sfx.STYLE_NAMES.getOrElse(if (isAnswer) Store.aMusicStyle else Store.qMusicStyle) { "الحماسية" }
+                val src = if (active.isNotEmpty()) "ملف من الجهاز: «$active»" else "ستايل جاهز: $styleName"
+                col.addView(tv(src, 10.5f, false, C.GREY).apply {
+                    maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }, lp(t = 2))
+                top.addView(col, lp(w = 0, weight = 1f, l = 8))
+                card.addView(top, lp(w = M))
+
+                val row = LinearLayout(this).apply { gravity = Gravity.CENTER }
+                row.addView(chipBtn("📁 من ملفات الجهاز", bg = C.GOLD, fg = C.NAVYD) {
+                    pendingMusicSlot = if (isAnswer) 1 else 0
+                    dlg.dismiss()
+                    val i = Intent(Intent.ACTION_GET_CONTENT).apply { type = "audio/*" }
+                    startActivityForResult(Intent.createChooser(i, "اختيار ملف الموسيقى"), 4712)
+                }, lp(w = W, r = 6))
+                row.addView(chipBtn("🎼 من الموجود", bg = 0x141F7A8C.toInt(), fg = C.NAVY) {
+                    dlg.dismiss(); pickMusicSource(isAnswer)
+                }, lp(w = W))
+                card.addView(row, lp(w = M, t = 8))
+
+                val pctNow = (((if (isAnswer) Store.aMusicVol else Store.qMusicVol) * 100).toInt()).coerceIn(0, 100)
+                val vol = tv("الصوت: %$pctNow", 11.5f, true, C.NAVYD)
+                card.addView(vol, lp(w = M, t = 8))
+                val ctl = LinearLayout(this).apply { gravity = Gravity.CENTER }
+                ctl.addView(chipBtn("◀", bg = 0xFFEDF0F6.toInt(), fg = C.NAVY) {
+                    val nv = (((if (isAnswer) Store.aMusicVol else Store.qMusicVol) - 0.05f).coerceIn(0f, 1f))
+                    if (isAnswer) Store.aMusicVol = nv else Store.qMusicVol = nv
+                    Store.saveUiPrefs(); Sfx.setMusicVolume(nv)
+                    vol.text = "الصوت: %" + (nv * 100).toInt(); Sfx.tick()
+                }, lp(w = W, r = 8))
+                ctl.addView(chipBtn("▶", bg = 0xFFEDF0F6.toInt(), fg = C.NAVY) {
+                    val nv = (((if (isAnswer) Store.aMusicVol else Store.qMusicVol) + 0.05f).coerceIn(0f, 1f))
+                    if (isAnswer) Store.aMusicVol = nv else Store.qMusicVol = nv
+                    Store.saveUiPrefs(); Sfx.setMusicVolume(nv)
+                    vol.text = "الصوت: %" + (nv * 100).toInt(); Sfx.tick()
+                }, lp(w = W, l = 8))
+                card.addView(ctl, lp(w = M, t = 4))
+                card.addView(tv("اختار ملف من الجهاز أو ستايل/أغنية من الموجود — وعلّي/وطّي الصوت من هنا.",
+                    9.5f, false, 0x906E7890.toInt()).apply { gravity = Gravity.CENTER }, lp(w = M, t = 6))
+                return card
+            }
+
+            content.addView(slotCard("موسيقى السؤال", "🎵", 0xFF1F7A8C.toInt(), false), lp(w = M, b = 8))
+            content.addView(slotCard("موسيقى الإجابة", "✅", 0xFF2E8B57.toInt(), true), lp(w = M, b = 10))
+
+            /* مستويات الصوت المهمة — بسيطة وواضحة */
+            fun volRow(title: String, sub: String, tint: Int, get: () -> Float, set: (Float) -> Unit): View {
+                val b = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = rounded(C.BG, 16); setPadding(dp(14), dp(10), dp(14), dp(10)) }
+                val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+                top.addView(TextView(this).apply {
+                    text = "🔊"; textSize = 12f; gravity = Gravity.CENTER; background = circle(tint)
+                }, lp(w = dp(30), h = dp(30), r = 10))
                 val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                c.addView(tv(label, 13.5f, true, C.INK))
-                c.addView(tv(sub, 10.5f, false, C.GREY), lp(t = 1))
+                c.addView(tv(title, 13.5f, true, C.INK))
+                c.addView(tv(sub, 10f, false, C.GREY), lp(t = 1))
                 top.addView(c, lp(w = 0, weight = 1f, l = 8))
-                val pct = tv("%" + initPct, 14.5f, true, C.NAVYD).apply {
-                    background = rounded(0x14C9A227.toInt(), 10)
-                    setPadding(dp(10), dp(4), dp(10), dp(4)) }
+                val pct = tv("%" + (get() * 100).toInt(), 13f, true, C.NAVYD)
                 top.addView(pct, lp(w = W))
                 b.addView(top, lp(w = M))
-
-                val thD = dp(30)
-                val bar = FrameLayout(this).apply {
-                    layoutDirection = View.LAYOUT_DIRECTION_LTR
-                    background = rounded(0xFFE8ECF4.toInt(), 99)
-                    elevation = dpf(2)
-                }
-                val fill = View(this).apply { background = rounded(tint, 99) }
-                val thumb = View(this).apply {
-                    background = circle(Color.WHITE, 3, tint); elevation = dpf(6) }
-                bar.addView(fill, FrameLayout.LayoutParams(0, M))
-                bar.addView(thumb, FrameLayout.LayoutParams(thD, thD,
-                    Gravity.CENTER_VERTICAL))
-                var cur = initPct
-                fun paint(v: Int) {
-                    cur = v.coerceIn(0, 100)
-                    pct.text = "%" + cur
-                    val wBar = bar.width
-                    if (wBar > 0) {
-                        val travel = (wBar - thD).coerceAtLeast(1)
-                        (fill.layoutParams as FrameLayout.LayoutParams).width =
-                            travel * cur / 100 + thD / 2
-                        (thumb.layoutParams as FrameLayout.LayoutParams).leftMargin =
-                            travel * cur / 100
-                        fill.requestLayout(); thumb.requestLayout()
-                    }
-                }
-                bar.setOnTouchListener { v, e ->
-                    val travel = (v.width - thD).coerceAtLeast(1)
-                    val p = ((e.x - thD / 2f) / travel * 100f).toInt().coerceIn(0, 100)
-                    paint(p); onChange(p); true
-                }
-                bar.post { paint(cur) }
-                val ctl = LinearLayout(this).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    layoutDirection = View.LAYOUT_DIRECTION_LTR   /* − شمال و + يمين — زي أي مشغل صوت */
-                }
-                ctl.addView(chipBtn("-", bg = 0xFFEDE4C6.toInt(), fg = C.NAVYD) {
-                    paint(cur - 5); onChange(cur); Sfx.tick() }, lp(w = dp(52)))
-                ctl.addView(bar, lp(w = 0, weight = 1f, h = dp(34), l = 8, r = 8))
-                ctl.addView(chipBtn("+", bg = 0xFFEDE4C6.toInt(), fg = C.NAVYD) {
-                    paint(cur + 5); onChange(cur); Sfx.tick() }, lp(w = dp(52)))
-                b.addView(ctl, lp(w = M, t = 8))
+                val ctl = LinearLayout(this).apply { gravity = Gravity.CENTER }
+                ctl.addView(chipBtn("◀ تقليل", bg = 0xFFEDF0F6.toInt(), fg = C.NAVY) {
+                    val nv = (get() - 0.05f).coerceIn(0f, 1f); set(nv); pct.text = "%" + (nv * 100).toInt(); Sfx.tick()
+                }, lp(w = W, r = 8))
+                ctl.addView(chipBtn("تعلية ▶", bg = 0xFFEDE4C6.toInt(), fg = C.NAVYD) {
+                    val nv = (get() + 0.05f).coerceIn(0f, 1f); set(nv); pct.text = "%" + (nv * 100).toInt(); Sfx.tick()
+                }, lp(w = W, l = 8))
+                b.addView(ctl, lp(w = M, t = 6))
                 return b
             }
 
-            content.addView(vSlider("مستوى موسيقى السؤال", "وقت عرض السؤال والتايمر شغال", 0xFF1F7A8C.toInt(),
-                (Store.qMusicVol * 100).toInt()) { v ->
-                Store.qMusicVol = v / 100f; Store.saveUiPrefs(); Sfx.setMusicVolume(v / 100f)
-            }, lp(w = M, b = 8))
-            content.addView(vSlider("مستوى موسيقى الإجابة", "وقت ظهور الإجابة الصحيحة", 0xFF2E8B57.toInt(),
-                (Store.aMusicVol * 100).toInt()) { v ->
-                Store.aMusicVol = v / 100f; Store.saveUiPrefs(); Sfx.setMusicVolume(v / 100f)
-            }, lp(w = M, b = 8))
-            content.addView(vSlider("مستوى المؤثرات", "صح وغلط وكوين والمظاهر", 0xFFC9A227.toInt(),
-                (Store.fxVol * 100).toInt()) { v ->
-                Store.fxVol = v / 100f; Store.saveUiPrefs(); Sfx.fxGain = v / 100f
-            }, lp(w = M, b = 8))
-            content.addView(vSlider("صوت التايمر", "التكتكة في اللحظات الحرجة", 0xFFB03A2E.toInt(),
-                (Store.timerVol * 100).toInt()) { v ->
-                Store.timerVol = v / 100f; Store.saveUiPrefs()
-            }, lp(w = M, b = 10))
+            content.addView(volRow("صوت المؤثرات", "صح / غلط / تصفيق / انتقالات", 0xFFC9A227.toInt(),
+                { Store.fxVol }) { v -> Store.fxVol = v; Store.saveUiPrefs(); Sfx.fxGain = v }, lp(w = M, b = 8))
+            content.addView(volRow("صوت التايمر", "تكات العدّاد في آخر الثواني", 0xFFB03A2E.toInt(),
+                { Store.timerVol }) { v -> Store.timerVol = v; Store.saveUiPrefs() }, lp(w = M, b = 10))
 
-            /* ═══ 🎼 موسيقى كل فقرة — جوة بند الموسيقي تحت مستويات الصوت ═══ */
-            val scHead = LinearLayout(this).apply {
+            /* خيارات متقدمة (مخفية عشان الشاشة تبقى بسيطة) */
+            val adv = LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                background = rounded(0x14C9A227.toInt(), 16)
+                background = rounded(0xFFF6F1E6.toInt(), 14, 1, 0x40C9A227.toInt())
                 setPadding(dp(14), dp(10), dp(14), dp(10)) }
-            scHead.addView(TextView(this).apply {
-                text = "🎼"; textSize = 16f; gravity = Gravity.CENTER
-                background = circle(0x22C9A227, 1, 0x60C9A227.toInt())
-            }, lp(w = dp(40), h = dp(40), r = 10))
-            val scCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            scCol.addView(tv("موسيقى كل فقرة", 14f, true, C.INK))
-            scCol.addView(tv("لكل فقرة: السؤال • الإجابة • وقت السؤال • العام — بملفك وصوتك",
-                10.5f, false, C.GREY), lp(t = 1))
-            scHead.addView(scCol, lp(w = 0, weight = 1f, l = 10))
-            content.addView(scHead, lp(w = M, t = 6, b = 8))
+            val advCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            advCol.addView(tv("خيارات متقدمة", 13f, true, C.INK))
+            advCol.addView(tv("موسيقى كل فقرة على حدة + مدة الصوت", 10f, false, C.GREY), lp(t = 1))
+            adv.addView(advCol, lp(w = 0, weight = 1f))
+            adv.addView(chipBtn("فتح", bg = C.SELBG, fg = C.NAVY) { dlg.dismiss(); musicAdvancedSheet() }, lp(w = W))
+            content.addView(adv, lp(w = M, b = 10))
 
-            sceneList().forEach { (sKey, sLabel) ->
-                val cnt = (0..3).count { Store.sceneSlot(sKey, it).isSet() }
-                val scRow = LinearLayout(this).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    background = rounded(C.BG, 16); setPadding(dp(14), dp(12), dp(14), dp(12)) }
-                val scL = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                scL.addView(tv(sLabel, 14f, true, C.INK))
-                scL.addView(tv(if (cnt == 0) "كله تلقائي" else "مخصص: " + cnt + " من 4", 10.5f, false, C.GREY),
-                    lp(t = 1))
-                scRow.addView(scL, lp(w = 0, weight = 1f))
-                scRow.addView(chipBtn("ضبط", bg = C.GOLD, fg = C.NAVYD) {
-                    dlg.dismiss(); sceneDetail(sKey, sLabel) })
-                content.addView(scRow, lp(w = M, b = 8))
-            }
+            /* ▶️ تشغيل تجربة */
+            val tryRow = LinearLayout(this).apply { gravity = Gravity.CENTER }
+            tryRow.addView(chipBtn("▶️ جرّب السؤال", bg = 0x141F7A8C.toInt(), fg = C.NAVY) {
+                Sfx.slotAnswer = false
+                Sfx.setStyle(this, Store.qMusicStyle); Sfx.setMusicVolume(Store.qMusicVol)
+                Sfx.autoStopSec = Store.musicDurSec; Sfx.startMusic(this)
+            }, lp(w = W, r = 5))
+            tryRow.addView(chipBtn("▶️ جرّب الإجابة", bg = 0x142E8B57.toInt(), fg = C.NAVY) {
+                Sfx.slotAnswer = true
+                Sfx.setStyle(this, Store.aMusicStyle); Sfx.setMusicVolume(Store.aMusicVol)
+                Sfx.autoStopSec = Store.musicDurSec; Sfx.startMusic(this)
+            }, lp(w = W, l = 5))
+            content.addView(tryRow, lp(w = M, b = 8))
+            content.addView(chipBtn("⏸ وقف الصوت", bg = C.SELBG, fg = C.NAVY) { Sfx.pauseMusic() }, lp(w = M))
 
-            /* 🎹 شيبس الاختيار */
+            foot.addView(btn("تم ✅", bg = C.SELBG, fg = C.NAVY, r = 14) { dlg.dismiss() }, lp(w = M))
+        }
+    }
+
+    /* إعدادات موسيقى متقدمة (كانت بتزحم الشاشة الرئيسية) */
+    private fun musicAdvancedSheet() {
+        openSheet("⚙️", "خيارات موسيقى متقدمة", "للضبط التفصيلي — مش مطلوب في العادي") { content, foot, dlg ->
             fun chips(title: String, options: List<String>, get: () -> Int, onPick: (Int) -> Unit): View {
                 val b = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -2167,131 +2321,35 @@ class AdminActivity : FxActivity() {
                         }, lp(w = W, r = 5))
                     }
                 }
-                paint()
-                hr.addView(row)
-                b.addView(hr, lp(w = M))
-                return b
+                paint(); hr.addView(row); b.addView(hr, lp(w = M)); return b
             }
 
-            content.addView(chips("🎹 ستايل موسيقى السؤال", Sfx.STYLE_NAMES, { Store.qMusicStyle }) { i ->
-                Store.qMusicStyle = i; Store.saveUiPrefs()
-                Sfx.setStyle(this, i); Sfx.setMusicVolume(Store.qMusicVol)
-                Sfx.autoStopSec = Store.musicDurSec
-                Sfx.startMusic(this)
-            }, lp(w = M, b = 8))
-            content.addView(chips("🎹 ستايل موسيقى الإجابة", Sfx.STYLE_NAMES, { Store.aMusicStyle }) { i ->
-                Store.aMusicStyle = i; Store.saveUiPrefs()
-                Sfx.setStyle(this, i); Sfx.setMusicVolume(Store.aMusicVol)
-                Sfx.autoStopSec = Store.musicDurSec
-                Sfx.startMusic(this)
-            }, lp(w = M, b = 8))
-            content.addView(chips("⏱ مدة الصوت — بيقف لوحده بعد المدة",
-                listOf("مستمرة", "5 ثواني", "10 ثواني", "15 ثانية", "20 ثانية", "30 ثانية"),
+            content.addView(chips("⏱ مدة الصوت", listOf("مستمرة", "5 ث", "10 ث", "15 ث", "20 ث", "30 ث"),
                 { Store.musicDurSec }, { i ->
                     Store.musicDurSec = listOf(0, 5, 10, 15, 20, 30)[i]
-                    Store.saveUiPrefs()
-                    Sfx.autoStopSec = Store.musicDurSec
-                    if (Store.showMusicOn) Sfx.startMusic(this)
+                    Store.saveUiPrefs(); Sfx.autoStopSec = Store.musicDurSec
                 }), lp(w = M, b = 10))
 
-            /* 📁 مكتبة موسيقاي — أغاني حمّلتها من ملفات التليفون وبتفضل محفوظة */
-            val libCard = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                background = rounded(0xFFFAF3E3.toInt(), 18, 2, 0x80C9A227.toInt())
-                setPadding(dp(14), dp(12), dp(14), dp(12)) }
-            libCard.addView(tv("📁 مكتبة موسيقاي — من ملفات التليفون", 13.5f, true, C.NAVY), lp(w = M))
-            fun srcLine(): String {
-                val q = Sfx.activeName(false)
-                val a = Sfx.activeName(true)
-                val qs = if (q.isNotEmpty()) "ملفي («" + q + "»)" else "ستايل التطبيق: " +
-                    Sfx.STYLE_NAMES.getOrElse(Store.qMusicStyle) { "الحماسية" }
-                val asx = if (a.isNotEmpty()) "ملفي («" + a + "»)" else "ستايل التطبيق: " +
-                    Sfx.STYLE_NAMES.getOrElse(Store.aMusicStyle) { "الحماسية" }
-                return "موسيقى السؤال دلوقتي: " + qs + "\nموسيقى الإجابة دلوقتي: " + asx
+            val scHead = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                background = rounded(0x14C9A227.toInt(), 16); setPadding(dp(14), dp(10), dp(14), dp(10)) }
+            scHead.addView(tv("موسيقى كل فقرة (تفصيلي)", 14f, true, C.INK), lp(w = 0, weight = 1f))
+            content.addView(scHead, lp(w = M, b = 8))
+
+            sceneList().forEach { (sKey, sLabel) ->
+                val cnt = (0..3).count { Store.sceneSlot(sKey, it).isSet() }
+                val scRow = LinearLayout(this).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = rounded(C.BG, 16); setPadding(dp(14), dp(12), dp(14), dp(12)) }
+                val scL = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                scL.addView(tv(sLabel, 14f, true, C.INK))
+                scL.addView(tv(if (cnt == 0) "تلقائي" else "مخصص: $cnt/4", 10.5f, false, C.GREY), lp(t = 1))
+                scRow.addView(scL, lp(w = 0, weight = 1f))
+                scRow.addView(chipBtn("ضبط", bg = C.GOLD, fg = C.NAVYD) { dlg.dismiss(); sceneDetail(sKey, sLabel) })
+                content.addView(scRow, lp(w = M, b = 8))
             }
-            val srcTv = tv(srcLine(), 10.5f, false, C.GREY).apply { setLineSpacing(0f, 1.25f) }
-            libCard.addView(srcTv, lp(w = M, t = 3, b = 8))
-            libCard.addView(btn("⬇️ تحميل موسيقى من ملفات التليفون", bg = C.GOLD, fg = C.NAVYD, r = 14) {
-                dlg.dismiss()
-                val i = Intent(Intent.ACTION_GET_CONTENT).apply { type = "audio/*" }
-                startActivityForResult(Intent.createChooser(i, "اختيار ملف الموسيقى"), 4712)
-            }, lp(w = M))
 
-            val libHold = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            libCard.addView(libHold, lp(w = M, t = 8))
-            fun paintLib() {
-                libHold.removeAllViews()
-                srcTv.text = srcLine()
-                val songs = Sfx.library()
-                if (songs.isEmpty()) {
-                    libHold.addView(tv("لسه مفيش أغاني في مكتبتك — دوس «تحميل موسيقى» واختار من ملفات تليفونك،\nوهتفضل محفوظة هنا حتى لو قفلت التطبيق",
-                        10.5f, false, C.GREY).apply {
-                        gravity = Gravity.CENTER
-                        background = rounded(0xFFF1E9D2.toInt(), 12)
-                        setPadding(dp(10), dp(8), dp(10), dp(8)) }, lp(w = M, t = 4))
-                    return
-                }
-                songs.forEachIndexed { idx, s ->
-                    val onQ = Sfx.activeName(false) == java.io.File(s.path).name
-                    val onA = Sfx.activeName(true) == java.io.File(s.path).name
-                    val r = LinearLayout(this).apply {
-                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                        background = rounded(Color.WHITE, 14, 1, 0x55C9A227.toInt())
-                        setPadding(dp(10), dp(7), dp(10), dp(7)) }
-                    r.addView(TextView(this).apply {
-                        text = "🎵"; textSize = 14f; gravity = Gravity.CENTER
-                        background = circle(0x14C9A227)
-                    }, lp(w = dp(34), h = dp(34), r = 8))
-                    r.addView(tv(s.name, 12.5f, true, C.INK).apply {
-                        maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
-                        lp(w = 0, weight = 1f, l = 8))
-                    r.addView(chipBtn("سؤال", bg = if (onQ) C.GOLD else 0xFFEDF0F6.toInt(),
-                        fg = if (onQ) C.NAVYD else C.GREY) {
-                        if (onQ) Sfx.clearSlotCustom(this, false)
-                        else Sfx.activateCustom(this, s.path, false)
-                        Sfx.slotAnswer = false
-                        Sfx.setMusicVolume(Store.qMusicVol); Sfx.autoStopSec = Store.musicDurSec
-                        if (Store.showMusicOn) Sfx.startMusic(this)
-                        paintLib(); Sfx.tick()
-                    }, lp(w = W, l = 6))
-                    r.addView(chipBtn("إجابة", bg = if (onA) C.GOLD else 0xFFEDF0F6.toInt(),
-                        fg = if (onA) C.NAVYD else C.GREY) {
-                        if (onA) Sfx.clearSlotCustom(this, true)
-                        else Sfx.activateCustom(this, s.path, true)
-                        Sfx.slotAnswer = true
-                        Sfx.setMusicVolume(Store.aMusicVol); Sfx.autoStopSec = Store.musicDurSec
-                        if (Store.showMusicOn) Sfx.startMusic(this)
-                        paintLib(); Sfx.tick()
-                    }, lp(w = W, l = 4))
-                    r.addView(chipBtn("🗑", bg = 0x14B03A2E.toInt(), fg = C.RED) {
-                        confirm("هتمسح «" + s.name + "» من مكتبتك وده مش بيرجع.") {
-                            Sfx.removeCustom(this, s.path); paintLib()
-                            toast("اتمسحت من المكتبة")
-                        }
-                    }, lp(w = W, l = 4))
-                    libHold.addView(r, lp(w = M, t = if (idx == 0) 0 else 6))
-                    r.slideIn((34L * idx).coerceAtMost(240L), fromEnd = true, dx = 40f)
-                }
-                libHold.addView(tv("دوس «سؤال» أو «إجابة» عشان الملف يشتغل في الشريحة دي — ودوس تاني عشان ترجع لستايل التطبيق",
-                    9.5f, false, 0x906E7890.toInt()).apply { gravity = Gravity.CENTER }, lp(w = M, t = 6))
-            }
-            paintLib()
-            content.addView(libCard, lp(w = M, b = 10))
-
-            /* ▶️ تشغيل تجربة */
-            val tryRow = LinearLayout(this).apply { gravity = Gravity.CENTER }
-            tryRow.addView(chipBtn("▶️ جرّب موسيقى السؤال", bg = 0x141F7A8C.toInt(), fg = C.NAVY) {
-                Sfx.setStyle(this, Store.qMusicStyle); Sfx.setMusicVolume(Store.qMusicVol)
-                Sfx.autoStopSec = Store.musicDurSec; Sfx.startMusic(this)
-            }, lp(w = W, r = 5))
-            tryRow.addView(chipBtn("▶️ جرّب موسيقى الإجابة", bg = 0x142E8B57.toInt(), fg = C.NAVY) {
-                Sfx.setStyle(this, Store.aMusicStyle); Sfx.setMusicVolume(Store.aMusicVol)
-                Sfx.autoStopSec = Store.musicDurSec; Sfx.startMusic(this)
-            }, lp(w = W, l = 5))
-            content.addView(tryRow, lp(w = M, b = 8))
-            content.addView(chipBtn("⏸ وقف الصوت", bg = C.SELBG, fg = C.NAVY) { Sfx.pauseMusic() }, lp(w = M))
-
-            foot.addView(btn("تم ✅", bg = C.SELBG, fg = C.NAVY, r = 14) { dlg.dismiss() }, lp(w = M))
+            foot.addView(btn("رجوع", bg = C.SELBG, fg = C.NAVY, r = 14) { dlg.dismiss(); musicSheet() }, lp(w = M))
         }
     }
 
@@ -2873,6 +2931,52 @@ class AdminActivity : FxActivity() {
                     }
                 }, lp(w = M, t = 8))
             }
+        }
+    }
+
+    /* ℹ️ إصدار التطبيق الظاهر في الإعدادات */
+    private fun appVersion(): String = try {
+        @Suppress("DEPRECATION")
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "1.4"
+    } catch (_: Exception) { "1.4" }
+
+    /* ℹ️ معلومات التطبيق: الإصدار + فحص التحديث من السحابة */
+    private fun aboutSheet() {
+        val ver = appVersion()
+        openSheet("ℹ️", "عن التطبيق", "مسابقة عباقرة الكنيسة • " + Store.settings.seasonName) { content, foot, dlg ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                background = rounded(0xFFF7F9FD.toInt(), 18, 1, 0x55C9A227.toInt())
+                setPadding(dp(16), dp(18), dp(16), dp(16))
+            }
+            card.addView(tv("الإصدار الحالي", 11.5f, false, C.GREY))
+            card.addView(tv("v$ver", 30f, true, C.NAVY), lp(t = 2))
+            card.addView(tv("هوية جديدة • خط عربي • تحسينات العرض والمزامنة", 11.5f, false, C.GREY)
+                .apply { gravity = Gravity.CENTER }, lp(t = 6))
+            content.addView(card, lp(w = M, b = 10))
+
+            val sync = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                background = rounded(if (Cloud.enabled) 0xFFE8F5E9.toInt() else 0xFFFFF6DC.toInt(),
+                    14, 1, if (Cloud.enabled) 0xFF2E7D32.toInt() else C.GOLD)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            sync.addView(tv(if (Cloud.enabled) "☁️" else "⚠️", 16f, true, C.NAVY))
+            val sCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            sCol.addView(tv(if (Cloud.enabled) "المزامنة السحابية مفعّلة" else "المزامنة السحابية غير مفعّلة",
+                13f, true, if (Cloud.enabled) 0xFF1D5C3C.toInt() else 0xFF8A6D1A.toInt()))
+            sCol.addView(tv("أسئلتك ومراجعاتك بتوصل تلقائياً بين الأجهزة",
+                10.5f, false, C.GREY), lp(t = 1))
+            sync.addView(sCol, lp(w = 0, weight = 1f, l = 8))
+            content.addView(sync, lp(w = M, b = 10))
+
+            if (Cloud.enabled) {
+                foot.addView(btn("🔄 التحقق من وجود تحديث", bg = C.GOLD, fg = C.NAVYD, r = 14) {
+                    dlg.dismiss(); toast("بنتحقق من التحديثات..."); Cloud.checkUpdate(this)
+                }, lp(w = M))
+            }
+            foot.addView(chipBtn("رجوع", bg = C.SELBG, fg = C.NAVY) { dlg.dismiss() },
+                lp(w = M, t = 8))
         }
     }
 

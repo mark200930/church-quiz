@@ -207,8 +207,16 @@ class StagesActivity : FxActivity() {
             elevation = dpf(4)
             setPadding(dp(16), dp(7), dp(7), dp(7)) }
 
-        val crown = tv(if (boss) "👑" else "🛡", 15f, false, C.GOLDL)
-        bar.addView(crown, lp(w = W, r = 7))
+        val badge = FrameLayout(this)
+        badge.addView(View(this).apply {
+            background = circle(0x33C9A227, 2, C.GOLD)
+        }, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
+        badge.addView(AppLogo.view(this, 37), FrameLayout.LayoutParams(dp(37), dp(37), Gravity.CENTER))
+        badge.addView(TextView(this).apply {
+            text = if (boss) "👑" else "🛡"
+            textSize = 9f; gravity = Gravity.CENTER; background = circle(C.GOLD)
+        }, FrameLayout.LayoutParams(dp(18), dp(18), Gravity.BOTTOM or Gravity.START))
+        bar.addView(badge, lp(w = dp(46), h = dp(46), r = 8))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(tv(if (boss) "وضع الأدمن الرئيسي"
             else "وضع الأدمن الفرعي — أ/ " + Session.adminRole, 13f, true, C.GOLDL))
@@ -226,7 +234,7 @@ class StagesActivity : FxActivity() {
                 Sfx.go()
                 startActivity(Intent(this, AdminActivity::class.java))
             })
-            crown.glowPulse()
+            badge.pulse()
         }
         bar.entrance(0L, -16f)
         return bar
@@ -828,7 +836,8 @@ class StagesActivity : FxActivity() {
         list.forEachIndexed { i, s ->
             val my = myCount(s.id); val need = needOf(s)
             val writers = writersOf(matchId, s.id, subj, Session.name)
-            val secCard = sectionCardView(s, my, need, boss && s.adminOnly, writers) {
+            val secCard = sectionCardView(s, my, need, boss && s.adminOnly, writers,
+                peerStatusOf(matchId, s.id, subj, Session.name)) {
                 Sfx.go()
                 startActivity(Intent(this, QuestionEditorActivity::class.java)
                     .putExtra("matchId", matchId).putExtra("subject", subj)

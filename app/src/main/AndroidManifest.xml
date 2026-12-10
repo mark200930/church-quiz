@@ -1,11 +1,11 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+﻿<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <queries>
         <package android:name="com.whatsapp"/>
     </queries>
-    <application android:name=".common.App" android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules" android:fullBackupContent="@xml/backup_rules" android:icon="@mipmap/ic_launcher" android:label="@string/app_name" android:supportsRtl="true" android:theme="@style/Theme.AppMsabqa">
+    <application android:name=".common.App" android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules" android:fullBackupContent="@xml/backup_rules" android:icon="@mipmap/ic_launcher_logo" android:roundIcon="@mipmap/ic_launcher_logo_round" android:label="@string/app_name" android:supportsRtl="true" android:theme="@style/Theme.AppMsabqa">
         <activity android:name=".user.LoginActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -53,6 +53,7 @@
         <activity android:name=".admin.CompetitionDayActivity" android:exported="false"/>
         <activity android:name=".admin.MatchActivity" android:exported="false"/>
         <activity android:name=".admin.MatchSetupActivity" android:exported="false"/>
+        <activity android:name=".admin.RegistrationActivity" android:exported="false"/>
         <activity android:name=".admin.TeamsActivity" android:exported="false"/>
         <activity android:name=".admin.MatchHistoryActivity" android:exported="false"/>
         <!--  شاشة العرض: أفقي دايماً (الكود بيطلبه) + مفيش إعادة تكوين عند اللف عشان الماتش ميضيعش  -->

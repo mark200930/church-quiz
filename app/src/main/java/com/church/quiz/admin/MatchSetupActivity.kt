@@ -94,7 +94,7 @@ class MatchSetupActivity : FxActivity() {
         head.addView(back, lp(w = dp(44), h = dp(44)))
         val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
         mid.addView(tv("مسابقة عباقرة الكنيسة", 24f, true, goldL).apply { gravity = Gravity.CENTER }, lp(w = M))
-        mid.addView(tv("الموسم الرابع  •  " + match.name +
+        mid.addView(tv(Store.settings.seasonName + "  •  " + match.name +
             (Store.stages.firstOrNull { it.id == match.stageId }?.name?.let { "  •  مرحلة: " + it } ?: ""),
             12.5f, false, C.CREAM).apply { gravity = Gravity.CENTER }, lp(w = M, t = 2))
         head.addView(mid, lp(w = 0, weight = 1f))

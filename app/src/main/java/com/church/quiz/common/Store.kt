@@ -15,7 +15,9 @@ fun jarr(a: JSONArray?): MutableList<String> {
 }
 
 class Settings(var compName: String, var pin: String,
-               var subjects: MutableList<String>, var servants: MutableList<String>) {
+               var subjects: MutableList<String>, var servants: MutableList<String>,
+               var seasonName: String = "الموسم الرابع",
+               var coverNote: String = "") {
     /* ربط الخادم بمادته — الاسم بيفضل مربوط بمادته فقط */
     var servantSubject: LinkedHashMap<String, String> = linkedMapOf()
 }
@@ -24,6 +26,7 @@ class AdminAccount(var name: String, var pin: String) {
     var canServants = false; var canStages = false; var canMatches = false
     var canQuestions = false; var canReview = false; var canImport = false
     var canLogo = false; var canPin = false; var canExport = false
+    var canTeams = false; var canRegs = false
 
     fun toJson(): JSONObject {
         return JSONObject().put("name", name).put("pin", pin)
@@ -32,6 +35,7 @@ class AdminAccount(var name: String, var pin: String) {
             .put("review", canReview)
             .put("import", canImport).put("logo", canLogo)
             .put("pinperm", canPin).put("export", canExport)
+            .put("teams", canTeams).put("regs", canRegs)
     }
     companion object {
         fun fromJson(o: JSONObject): AdminAccount {
@@ -42,6 +46,8 @@ class AdminAccount(var name: String, var pin: String) {
             a.canImport = o.optBoolean("import"); a.canLogo = o.optBoolean("logo")
             a.canPin = o.optBoolean("pinperm", o.optBoolean("pin"))
             a.canExport = o.optBoolean("export")
+            a.canTeams = o.optBoolean("teams", false)
+            a.canRegs = o.optBoolean("regs", false)
             return a
         }
     }
@@ -307,8 +313,7 @@ object Store {
             stages.add(StageDef(uid(), "ماتشات اعدادي"))
             stages.add(StageDef(uid(), "ماتشات ثانوي"))
             stages.add(StageDef(uid(), "ماتشات جامعة وخريجين"))
-            stages.add(StageDef(uid(), "المباريات النهائية"))
-            stages.forEach { st ->
+                stages.forEach { st ->
                 if (matches.none { it.stageId == st.id }) {
                     val base = st.name.replace("ماتشات ", "")
                     matches.add(MatchDef(uid(), st.id, "الماتش الأول — " + base))
@@ -316,8 +321,10 @@ object Store {
                     matches.add(MatchDef(uid(), st.id, "الماتش الثالث — " + base))
                 }
             }
+            ensureDemoMatch()
             defaultSections()
             seedDemoQuestions()
+            markDemoSeeded()
             seedAdmins()
             save(); return
         }
@@ -326,7 +333,9 @@ object Store {
             val st = o.getJSONObject("settings")
             val newSettings = Settings(st.optString("compName", DEFAULT_COMP),
                 st.optString("pin", ""),
-                jarr(st.optJSONArray("subjects")), jarr(st.optJSONArray("servants")))
+                jarr(st.optJSONArray("subjects")), jarr(st.optJSONArray("servants")),
+                st.optString("season", "الموسم الرابع"),
+                st.optString("coverNote", ""))
             newSettings.servantSubject.clear()
             val sb = st.optJSONObject("sbind")
             if (sb != null) sb.keys().forEach { k -> newSettings.servantSubject[k] = sb.optString(k) }
@@ -372,6 +381,9 @@ object Store {
             if (sections.isEmpty()) defaultSections()
             admins.clear(); admins.addAll(newAdmins)
 
+            /* 🗑 شيل بند «المباريات النهائية» من بيانات النسخ القديمة (مرة واحدة) */
+            migrateDropFinalStage()
+
             var fixAdmins = false
             /* 🔐 شيل أي رمز افتراضي قديم (1234 / 2468) — لازم يتحدد رمز خاص */
             if (settings.pin == "1234") { settings.pin = ""; fixAdmins = true }
@@ -381,8 +393,14 @@ object Store {
                 }
             }
 
-            /* زرع الأسئلة التجريبية لو لسه مفيش أي أسئلة مدخلة */
+            /* 🎬 زرع ماتش تجريبي + أسئلته — وبيصلّح كمان أي ماتش تجريبي فاضي
+               من نسخة قديمة (كان بيوقف على الغلاف من غير أسئلة) */
             var seeded = false
+            val demo = ensureDemoMatch()
+            if (demo != null && !demoSeedDone() && matchItems(demo.id).isEmpty()) {
+                seedDemoQuestions(demo); seeded = true
+            }
+            markDemoSeeded()
             if (entries.none { it.questions.isNotEmpty() } && matches.isNotEmpty()) {
                 seedDemoQuestions(); seeded = true
             }
@@ -404,6 +422,32 @@ object Store {
 
     /* 🖼 الصور القديمة اتحفظت بمسار كامل برا فولدر qimg — بننقلها ونسيب اسم الملف بس،
        لأن شاشة العرض والتصدير بيدوروا عليها جوه qimg/ */
+    /**
+     * 🗑 إزالة بند «المباريات النهائية» من بيانات قديمة — مرة واحدة بس.
+     * - الماتش التجريبي بيتنقل لأول مرحلة بدل ما يتمسح.
+     * - أي ماتشات تانية جوه المرحلة النهائية بتتشال معاها.
+     */
+    private fun migrateDropFinalStage() {
+        if (sp.getBoolean("mig_final_stage_v16", false)) return
+        try {
+            val fin = stages.filter { it.name.contains("نهائي") }
+            val keep = stages.firstOrNull { st -> fin.none { it.id == st.id } }
+            if (fin.isNotEmpty() && keep != null) {
+                val finIds = fin.map { it.id }.toSet()
+                val moved = matches.filter { it.stageId in finIds && it.name.contains("تجريبي") }
+                matches.removeAll { it.stageId in finIds }
+                moved.forEach { m ->
+                    matches.add(0, MatchDef(m.id, keep.id, m.name).apply {
+                        teamR = m.teamR; teamL = m.teamL
+                    })
+                }
+                stages.removeAll(fin)
+                save()
+            }
+            sp.edit().putBoolean("mig_final_stage_v16", true).apply()
+        } catch (_: Exception) { }
+    }
+
     private fun migrateImages(c: Context) {
         var changed = false
         try {
@@ -430,6 +474,8 @@ object Store {
         settings.servantSubject.forEach { (k, v) -> sbind.put(k, v) }
         val o = JSONObject().put("settings", JSONObject()
             .put("compName", settings.compName).put("pin", settings.pin)
+            .put("season", settings.seasonName)
+            .put("coverNote", settings.coverNote)
             .put("subjects", JSONArray(settings.subjects)).put("servants", JSONArray(settings.servants))
             .put("sbind", sbind))
             .put("entries", JSONArray(entries.map { it.toJson() }))
@@ -695,9 +741,46 @@ object Store {
     }
 
     /* ===== الأسئلة التجريبية — 64 سؤال معتمد يغطوا كل الفقرات ===== */
-    private fun seedDemoQuestions() {
-        val m = matches.find { it.name.contains("ابتدائي") } ?: matches.firstOrNull() ?: return
+    private const val KEY_DEMO_SEEDED = "demo_seeded_14"
+    /** هل اتزرع الماتش التجريبي قبل كده؟ (عشان ما نرجعش نزرعه لو المستخدم مسح أسئلته بنفسه) */
+    private fun demoSeedDone() = sp.getBoolean(KEY_DEMO_SEEDED, false)
+    private fun markDemoSeeded() { sp.edit().putBoolean(KEY_DEMO_SEEDED, true).apply() }
+
+        private fun ensureDemoMatch(): MatchDef? {
+        val stage = stages.firstOrNull()
+        if (stage == null) return null
+        val existing = matches.find { it.name.contains("تجريبي") }
+        if (existing != null) return existing
+        val m = MatchDef(uid(), stage.id, "🎬 ماتش تجريبي — عرض كامل").apply {
+            teamR = "فريق الرجاء"
+            teamL = "فريق الإيمان"
+        }
+        matches.add(m)
+        return m
+    }
+
+    private fun seedDemoQuestions(target: MatchDef? = null) {
+        val m = target
+            ?: ensureDemoMatch()
+            ?: matches.find { it.name.contains("ابتدائي") }
+            ?: matches.firstOrNull()
+            ?: return
         val mid = m.id
+
+        /* 🧹 الماتش التجريبي بس: نمسح أسئلته القديمة الأول عشان مايتكرروش لو اتعاد الزرع */
+        if (m.name.contains("تجريبي"))
+            entries.forEach { e -> e.questions.removeAll { it.matchId == mid } }
+
+        /* نربط أسماء المواد التجريبية بالمواد الفعلية عند المستخدم — عشان تظهر فعلاً في العرض
+           حتى لو غيّر اسم «كتاب مقدس» أو أي مادة */
+        val subs = settings.subjects
+        fun keyOf(n: String) = n.replace("؟", "").replace("?", "").replace(" ", "")
+        fun realSubject(sub: String): String? = when {
+            subs.contains(sub) -> sub
+            sub == "كتاب مقدس" && subs.contains(BIBLE) -> BIBLE
+            sub == BIBLE && subs.contains("كتاب مقدس") -> "كتاب مقدس"
+            else -> subs.firstOrNull { keyOf(it) == keyOf(sub) }
+        }
 
         fun ent(sub: String): Entry {
             val nm = "أسئلة تجريبية"
@@ -705,13 +788,15 @@ object Store {
                 ?: Entry(uid(), nm, sub).also { entries.add(it) }
         }
         fun fill(sub: String, sec: String, q: String, ans: String) {
+            val real = realSubject(sub) ?: return
             val s = sections.find { it.name == sec } ?: return
-            ent(sub).questions.add(Question("subject", m.stageId, mid, s.id, s.name,
+            ent(real).questions.add(Question("subject", m.stageId, mid, s.id, s.name,
                 "fill", q, mutableListOf("", "", "", ""), -1, ans, "approved", "", "تجريبي"))
         }
         fun mc(sub: String, sec: String, q: String, o: List<String>, c: Int) {
+            val real = realSubject(sub) ?: return
             val s = sections.find { it.name == sec } ?: return
-            ent(sub).questions.add(Question("subject", m.stageId, mid, s.id, s.name,
+            ent(real).questions.add(Question("subject", m.stageId, mid, s.id, s.name,
                 "mc", q, o.toMutableList(), c, o[c], "approved", "", "تجريبي"))
         }
 
@@ -1053,6 +1138,7 @@ object Store {
         if (a.canReview) out.add("الاعتماد"); if (a.canImport) out.add("متابعة الماتشات")
         if (a.canLogo) out.add("الشعار"); if (a.canPin) out.add("الأدمن الفرعي")
         if (a.canExport) out.add("العرض والتصدير")
+        if (a.canTeams) out.add("الفرق"); if (a.canRegs) out.add("التسجيلات")
         return out
     }
     fun can(key: String): Boolean {
@@ -1064,6 +1150,7 @@ object Store {
             "review" -> a.canReview
             "import" -> a.canImport; "logo" -> a.canLogo
             "pin" -> a.canPin; "export" -> a.canExport
+            "teams" -> a.canTeams; "regs" -> a.canRegs
             else -> false
         }
     }

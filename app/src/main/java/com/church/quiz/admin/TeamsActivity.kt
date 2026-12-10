@@ -82,6 +82,17 @@ class TeamsActivity : FxActivity() {
         badge.addView(ico("trophy", goldL, 2f), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
         head.addView(badge, lp(w = dp(44), h = dp(44)))
         col.addView(head, lp(w = M))
+        if (Store.can("regs")) {
+            val regBtn = tv("📝  ولّي بياناتك بنفسك / QR", 13f, true, Color.WHITE).apply {
+                gravity = Gravity.CENTER
+                background = rounded(0x332E8B57.toInt(), 99, 1, 0x66C9A227.toInt())
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setOnClickListener { startActivity(android.content.Intent(this@TeamsActivity,
+                    com.church.quiz.admin.RegistrationActivity::class.java)) }
+            }
+            regBtn.pressScale()
+            col.addView(regBtn, lp(w = M, t = 8))
+        }
         head.entrance(0L, -24f)
 
         mid.getChildAt(0).let { if (it is TextView) it.text = "الفرق حسب المرحلة" }

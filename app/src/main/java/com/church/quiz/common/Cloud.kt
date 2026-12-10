@@ -40,6 +40,96 @@ object Cloud {
         return cn
     }
 
+
+    fun regKey(c: Context): String = sp(c).getString("reg_key", "") ?: ""
+    fun setRegKey(c: Context, k: String) { sp(c).edit().putString("reg_key", k.trim()).apply() }
+    /** رابط صفحة التسجيل العامة — يشتغل من أي إنترنت (واي فاي/داتا) */
+    const val DEFAULT_REG_URL = "https://mark200930.github.io/church-quiz-registration/register.html"
+    fun regUrl(c: Context): String = (sp(c).getString("reg_url", "") ?: "").ifBlank { DEFAULT_REG_URL }
+    fun setRegUrl(c: Context, u: String) { sp(c).edit().putString("reg_url", u.trim()).apply() }
+
+    private fun rpc(name: String, body: String, cb: (JSONArray?, String) -> Unit) {
+        Thread {
+            var arr: JSONArray? = null; var msg = ""
+            try {
+                val cn = URL(URL_BASE.trimEnd('/') + "/rest/v1/rpc/" + name).openConnection() as HttpURLConnection
+                cn.requestMethod = "POST"
+                cn.connectTimeout = 12000; cn.readTimeout = 20000
+                cn.setRequestProperty("apikey", KEY)
+                if (KEY.startsWith("eyJ")) cn.setRequestProperty("Authorization", "Bearer " + KEY)
+                cn.setRequestProperty("Content-Type", "application/json")
+                cn.doOutput = true
+                cn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val code = cn.responseCode
+                val txt = readAll(cn)
+                if (code in 200..299) arr = try { JSONArray(txt) } catch (_: Exception) { JSONArray() }
+                else msg = when (code) {
+                    400, 401, 403 -> "مفتاح الاستلام غلط"
+                    404 -> "شغّل ملف SQL بتاع التسجيل في Supabase الأول"
+                    else -> "خطأ " + code
+                }
+                cn.disconnect()
+            } catch (e: Exception) { msg = "مفيش اتصال بالإنترنت" }
+            ui.post { cb(arr, msg) }
+        }.start()
+    }
+
+    /** رفع صف/تحديث عبر RPC آمن (بيحتاج admin_key من Supabase) */
+    fun pushSecure(ctx: Context, id: String, kind: String, payload: String, cb: (Boolean, String) -> Unit) {
+        val key = regKey(ctx)
+        if (key.isBlank()) { cb(false, "اكتب مفتاح الأدمن السري الأول (الفرق ← تسجيل الفرق أونلاين)"); return }
+        val body = JSONObject().put("p_key", key).put("p_id", id).put("p_kind", kind)
+            .put("p_payload", payload).put("p_updated", System.currentTimeMillis()).toString()
+        rpc("mqs_put", body) { arr, err -> cb(arr != null, err) }
+    }
+
+    /** سحب تسجيلات الفرق الجديدة من Supabase — cb(عدد الجديد، رسالة خطأ) */
+    fun pullRegistrations(ctx: Context, force: Boolean, cb: (Int, String) -> Unit) {
+        val key = regKey(ctx)
+        if (key.isBlank()) { cb(0, "اكتب مفتاح الاستلام الأول"); return }
+        Thread {
+            var added = 0; var err = ""
+            try {
+                val last = sp(ctx).getLong("regs_since", 0L)
+                val body = JSONObject().put("p_key", key).put("p_since", if (force) 0L else last).toString()
+                // synchronous rpc-like call
+                val cn = URL(URL_BASE.trimEnd('/') + "/rest/v1/rpc/mqs_list_regs").openConnection() as HttpURLConnection
+                cn.requestMethod = "POST"
+                cn.connectTimeout = 12000; cn.readTimeout = 20000
+                cn.setRequestProperty("apikey", KEY)
+                if (KEY.startsWith("eyJ")) cn.setRequestProperty("Authorization", "Bearer " + KEY)
+                cn.setRequestProperty("Content-Type", "application/json")
+                cn.doOutput = true
+                cn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val code = cn.responseCode
+                val txt = readAll(cn)
+                if (code in 200..299) {
+                    val arr = try { JSONArray(txt) } catch (_: Exception) { JSONArray() }
+                    var maxTs = last
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val ts = o.optLong("created_at", 0L)
+                        val r = RegistrationStore.add(ctx,
+                            o.optString("name"), o.optString("phone"), o.optString("relation"),
+                            o.optString("age_stage"), o.optString("team"), o.optString("leader"),
+                            "online", o.optString("photo", ""))
+                        if (r != null && r.createdAt >= (if(force) 0L else last)) added++
+                        if (ts > maxTs) maxTs = ts
+                    }
+                    if (maxTs > last) sp(ctx).edit().putLong("regs_since", maxTs).apply()
+                } else {
+                    err = when (code) {
+                        400, 401, 403 -> "مفتاح الاستلام غلط"
+                        404 -> "شغّل ملف SQL بتاع التسجيل في Supabase الأول"
+                        else -> "خطأ " + code
+                    }
+                }
+                cn.disconnect()
+            } catch (e: Exception) { err = "مفيش اتصال بالإنترنت" }
+            val nAdded = added; val eMsg = err
+            ui.post { cb(nAdded, eMsg) }
+        }.start()
+    }
     private fun readAll(cn: HttpURLConnection): String {
         val s = if (cn.responseCode in 200..299) cn.inputStream else cn.errorStream
         return s?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
@@ -88,9 +178,17 @@ object Cloud {
         val json = SyncPackage.configJson(ctx)
         val h = json.hashCode()
         if (!force && sp(ctx).getInt("cfg_pub_hash", 0) == h) { cb(true, "لا تغييرات جديدة"); return }
-        push("config", "config", json) { ok, m ->
-            if (ok) sp(ctx).edit().putInt("cfg_pub_hash", h).apply()
-            cb(ok, m)
+        pushSecure(ctx, "config", "config", json) { ok, m ->
+            if (ok) {
+                sp(ctx).edit().putInt("cfg_pub_hash", h).apply()
+                cb(true, m)
+            } else {
+                /* لو مفتاح الأدمن لسه متحددش أو SQL لسه متشغّلش — نرجع للطريقة القديمة */
+                push("config", "config", json) { ok2, m2 ->
+                    if (ok2) sp(ctx).edit().putInt("cfg_pub_hash", h).apply()
+                    cb(ok2, if (ok2) m2 else m2.ifBlank { m })
+                }
+            }
         }
     }
 

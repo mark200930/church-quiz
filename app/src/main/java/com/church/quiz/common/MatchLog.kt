@@ -97,6 +97,16 @@ object MatchLog {
         write(c, list)
     }
 
+    /** تراجع عن آخر تسجيل لسؤال — بيمسح سطره من السجل (للتصحيح وقت العرض) */
+    fun undoQ(c: Context, matchId: String, q: String) {
+        if (paused) return
+        val list = read(c)
+        val m = list.find { it.id == matchId } ?: return
+        val old = m.qs.find { it.q == q } ?: return
+        m.qs.remove(old)
+        write(c, list)
+    }
+
     /** النتيجة النهائية — بتنادى من شاشة العرض أول ما الماتش يخلص */
     fun finalScore(c: Context, matchId: String, rTeam: String, lTeam: String, sr: Int, sl: Int) {
         if (paused) return

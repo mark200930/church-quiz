@@ -14,3 +14,7 @@ local.properties
 keystore.properties
 *.keystore
 *.jks
+
+# ملفات فيها أسرار (مفتاح الاستلام / كلمة سر التوقيع)
+supabase_registration.sql
+التوزيع_v1.6.txt

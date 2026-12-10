@@ -79,10 +79,11 @@ class MatchPlayActivity : FxActivity() {
     private sealed class Slide
     private class SIntro(val icon: String, val label: String, val title: String, val sub: String,
                          val th: Theme) : Slide()
-    private class SQ(val m: MatchItem, val team: String?, val isRight: Boolean?, val timer: Int,
+    private class SQ(val m: MatchItem, var team: String?, var isRight: Boolean?, val timer: Int,
                      val pts: Int, val cnt: String, val bell: Boolean, val pill: Int) : Slide()
-    private class SA(val m: MatchItem, val pts: Int, val team: String?, val isRight: Boolean?,
-                     val both: Boolean, val maroonTheme: Boolean, val pill: Int) : Slide()
+    private class SA(val m: MatchItem, val pts: Int, var team: String?, var isRight: Boolean?,
+                     val both: Boolean, val maroonTheme: Boolean, val pill: Int,
+                     val starter: Boolean = false) : Slide()
     private class SPress(val items: List<MatchItem>, val seconds: Int) : Slide()
     private class SPressAns(val items: List<MatchItem>, val pts: Int = 5) : Slide()
     private class SWheelPick : Slide()
@@ -92,10 +93,20 @@ class MatchPlayActivity : FxActivity() {
     private class SBonus(val sub: String, val th: Theme) : Slide()
     private class SScore(val sub: String) : Slide()
     private class SFinal : Slide()
+    private class SCover : Slide()
+    /* 🖼 فاصل كامل بشعار المسابقة — بين كل فقرة واللي بعدها */
+    private class SLogoBreak(val nextTitle: String, val speedBreak: Boolean = false) : Slide()
 
     private val usedWheel = HashSet<String>()
     private var finalIdx = 0
     private var training = false
+    /* ⚡ مين كسب سؤال السرعة — بيحدد مين يبدأ المسابقة (من غير نقاط) */
+    private var speedStarterRight: Boolean? = null
+    /* ↩️ تصحيح وقت العرض: آخر نقطة اتسجلت — نقدر نتراجع عنها ونرجع لشريحة الإجابة */
+    private class LastAward(val isRight: Boolean, val pts: Int, val q: String,
+                            val sec: String, val item: MatchItem?)
+    private var lastAward: LastAward? = null
+    private var undoWrap: FrameLayout? = null
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -108,10 +119,13 @@ class MatchPlayActivity : FxActivity() {
 
         /* 📜 سجل الماتشات: صفحة نظيفة للماتش ده باسم الفريقين — كل سؤال هيتسجل وهم يتسجل فيه */
         /* ⚠️ بنمسح السجل بس لما الماتش يبدأ فعلاً — مش لما الشاشة تتعمل من جديد (لف الموبايل مثلاً) */
-        /* 🧪 وضع التدريب: مفيش تسجيل في سجل الفرق ولا سجل الماتشات */
-        training = intent.getBooleanExtra("training", false)
+        /* 🧪 وضع التدريب: مفيش تسجيل في سجل الفرق ولا سجل الماتشات —
+           والماتش التجريبي بيتعامل كتدريب تلقائي عشان مايأثرش على الترتيب الرسمي */
+        training = intent.getBooleanExtra("training", false) || match.name.contains("تجريبي")
         MatchLog.paused = training
-        if (b == null) MatchLog.reset(this, match.id, match.name, Store.rightTeam, Store.leftTeam)
+        if (b == null) {
+            MatchLog.reset(this, match.id, match.name, Store.rightTeam, Store.leftTeam)
+        }
         Sfx.loadMuted(this)
 
         root = FrameLayout(this)
@@ -139,6 +153,17 @@ class MatchPlayActivity : FxActivity() {
         muteWrap.pressScale()
         topBar.addView(muteWrap, lp(w = dp(34), h = dp(34), r = 6))
 
+        /* ↩️ تراجع عن آخر نقطة — بيظهر بعد أي تسجيل، للتصحيح الفوري وقت العرض */
+        val undo = FrameLayout(this).apply {
+            background = circle(0x33FFFFFF, 1, 0x66E7C568.toInt())
+            visibility = View.INVISIBLE
+        }
+        undo.addView(ico("refresh", goldL, 2.2f), FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
+        undo.setOnClickListener { undoLastAward() }
+        undo.pressScale()
+        undoWrap = undo
+        topBar.addView(undo, lp(w = dp(34), h = dp(34), l = 6))
+
         val board = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             background = rounded(0x40000000, 99, 1, 0x80C9A227.toInt())
@@ -150,12 +175,14 @@ class MatchPlayActivity : FxActivity() {
                     intArrayOf(color, 0xFF0B1730.toInt())).apply {
                     cornerRadius = dpf(99); setStroke(dp(1), 0xAAE7C568.toInt()) }
                 setPadding(dp(16), dp(4), dp(5), dp(4)) }
-            box.addView(tv(name, 16f, true, Color.WHITE), lp(w = W, r = 10))
-            val sc = tv("0", 20f, true, navyDeep).apply {
+            box.addView(tv(name, if (name.length > 11) 12f else 14.5f, true, Color.WHITE).apply {
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                maxWidth = dp(110) }, lp(w = W, r = 8))
+            val sc = tv("0", 18f, true, navyDeep).apply {
                 gravity = Gravity.CENTER
                 background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                     intArrayOf(0xFFF6DE93.toInt(), 0xFFC9A227.toInt())).apply { cornerRadius = dpf(99) }
-                minWidth = dp(44); setPadding(dp(10), dp(2), dp(10), dp(2)) }
+                minWidth = dp(40); setPadding(dp(8), dp(2), dp(8), dp(2)) }
             box.addView(sc)
             board.addView(box, lp(w = W, l = if (isRight) 0 else 6, r = if (isRight) 6 else 0))
             return sc
@@ -185,9 +212,15 @@ class MatchPlayActivity : FxActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         immersive()
 
-        Store.resetScore()
+        /* ⚠️ النتيجة بتتصفّر مرة واحدة بس عند فتح الماتش — مش لو الشاشة اتعملت من جديد */
+        if (b == null) { Store.resetScore(); shownR = 0; shownL = 0 }
         buildSlides()
-        show(0)
+        show((b?.getInt("slide", 0) ?: 0).coerceIn(0, slides.lastIndex))
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("slide", idx)
     }
 
     @Suppress("DEPRECATION")
@@ -211,77 +244,112 @@ class MatchPlayActivity : FxActivity() {
 
     private fun buildSlides() {
         slides.clear(); usedWheel.clear(); awarded.clear()
+        /* 🎬 افتتاحية العرض: اسم المسابقة والمرحلة والفريقين — قبل أول فقرة */
+        slides.add(SCover())
         val items = Store.matchItems(match.id)
         fun qsOf(sec: String) = items.filter { key(it.section) == key(sec) }
         fun secOf(name: String) = Store.sections.find { key(it.name) == key(name) }
         fun timerOf(name: String, def: Int) = secOf(name)?.timerPerQ?.takeIf { it > 0 } ?: def
+        /* ترقيم الفقرات بيتحسب على الفقرات اللي فيها أسئلة فعلاً — عشان الأسماء تفضل صح */
+        val ordinals = listOf("الأولى", "الثانية", "الثالثة", "الرابعة", "الخامسة", "السادسة")
+        val seq = listOf("سؤال السرعة", "المعلومات والمعرفة", "ما هذا؟",
+            "ضربات الجزاء", "تحت الضغط", "عجلة الحظ").filter { qsOf(it).isNotEmpty() }
+        fun labelOf(sec: String): String {
+            val i = seq.indexOf(sec)
+            return "الفقرة " + (ordinals.getOrNull(i) ?: (i + 1).toString())
+        }
+
+        /* ⚡ الفريق اللي كسب سؤال السرعة بيبدأ كل فقرة بالتناوب */
+        val startRight = speedStarterRight ?: true
+        fun autoRight(i: Int) = if (i % 2 == 0) startRight else !startRight
+
+        /* كل فقرة بتتبني لوحدها، وبعدها بيتحط فاصل الشعار قبل الفقرة اللي بعدها */
+        val blocks = ArrayList<Pair<String, List<Slide>>>()
 
         val speed = qsOf("سؤال السرعة")
         if (speed.isNotEmpty()) {
-            val sp = secPtsOf("سؤال السرعة", 10)
-            slides.add(SIntro("bolt", "الفقرة الأولى", "سؤال السرعة",
-                "سؤال واحد • معلومات عامة • أسرع فريق يجاوب • " + sp + " نقاط", NAVY_T))
-            slides.add(SQ(speed.first(), null, null, timerOf("سؤال السرعة", 10), sp, "سؤال واحد", false, navy))
-            slides.add(SA(speed.first(), sp, null, null, true, false, gold))
+            blocks.add("سؤال السرعة" to listOf(
+                SIntro("bolt", labelOf("سؤال السرعة"), "سؤال السرعة",
+                    "أسرع فريق يجاوب — اللي يجاوب الأول هو اللي يبدأ المسابقة. من غير نقاط.", NAVY_T),
+                SQ(speed.first(), null, null, timerOf("سؤال السرعة", 10), 0,
+                    "سؤال السرعة", true, navy),
+                SA(speed.first(), 0, null, null, true, false, gold, starter = true)))
         }
 
         val know = qsOf("المعلومات والمعرفة")
         if (know.isNotEmpty()) {
             val kp = secPtsOf("المعلومات والمعرفة", 5)
-            slides.add(SIntro("bulb", "الفقرة الثانية", "المعلومات والمعرفة",
+            val kb = ArrayList<Slide>()
+            kb.add(SIntro("bulb", labelOf("المعلومات والمعرفة"), "المعلومات والمعرفة",
                 "" + know.size + " سؤال • " + kp + " نقاط للإجابة الصح", NAVY_T))
             know.forEachIndexed { i, m ->
-                val r = i % 2 == 0
+                val r = autoRight(i)
                 val team = if (r) Store.rightTeam else Store.leftTeam
-                slides.add(SQ(m, team, r, 0, kp, "سؤال " + (i + 1) + " من " + know.size, false, navy))
-                slides.add(SA(m, kp, team, r, false, false, gold))
+                kb.add(SQ(m, team, r, 0, kp, "سؤال " + (i + 1) + " من " + know.size, false, navy))
+                kb.add(SA(m, kp, team, r, false, false, gold))
             }
+            blocks.add("المعلومات والمعرفة" to kb)
         }
 
         val what = qsOf("ما هذا؟")
         if (what.isNotEmpty()) {
             val wp = secPtsOf("ما هذا؟", 10)
-            slides.add(SIntro("help", "الفقرة الثالثة", "ما هذا؟",
+            val wb = ArrayList<Slide>()
+            wb.add(SIntro("help", labelOf("ما هذا؟"), "ما هذا؟",
                 "لغز أو صورة • " + timerOf("ما هذا؟", 10) + " ثواني • " + wp + " نقاط", NAVY_T))
             what.forEachIndexed { i, m ->
-                val r = i % 2 == 0
+                val r = autoRight(i)
                 val team = if (r) Store.rightTeam else Store.leftTeam
-                slides.add(SQ(m, team, r, timerOf("ما هذا؟", 10), wp,
+                wb.add(SQ(m, team, r, timerOf("ما هذا؟", 10), wp,
                     "سؤال " + (i + 1) + " من " + what.size, false, teal))
-                slides.add(SA(m, wp, team, r, false, false, teal))
+                wb.add(SA(m, wp, team, r, false, false, teal))
             }
+            blocks.add("ما هذا؟" to wb)
         }
 
         val pen = qsOf("ضربات الجزاء")
         if (pen.isNotEmpty()) {
             val pp = secPtsOf("ضربات الجزاء", 10)
-            slides.add(SIntro("ball", "الفقرة الرابعة", "ضربات الجزاء",
+            val pb = ArrayList<Slide>()
+            pb.add(SIntro("ball", labelOf("ضربات الجزاء"), "ضربات الجزاء",
                 "أسرع ضغطة على الزرار • " + pen.size + " أسئلة • " + pp + " نقاط", MAROON_T))
             pen.forEachIndexed { i, m ->
-                slides.add(SQ(m, null, null, timerOf("ضربات الجزاء", 10), pp,
+                pb.add(SQ(m, null, null, timerOf("ضربات الجزاء", 10), pp,
                     "ركلة " + (i + 1) + " من " + pen.size, true, maroon))
-                slides.add(SA(m, pp, null, null, true, true, gold))
+                pb.add(SA(m, pp, null, null, true, true, gold))
             }
-            slides.add(SBonus("مكافأة فقرة ضربات الجزاء", MAROON_T))
-            slides.add(SScore("بعد ضربات الجزاء"))
+            pb.add(SBonus("مكافأة فقرة ضربات الجزاء", MAROON_T))
+            pb.add(SScore("بعد ضربات الجزاء"))
+            blocks.add("ضربات الجزاء" to pb)
         }
 
         val press = qsOf("تحت الضغط")
         if (press.isNotEmpty()) {
             val secs = secOf("تحت الضغط")?.timerTotal?.takeIf { it > 0 } ?: 60
             val prp = secPtsOf("تحت الضغط", 5)
-            slides.add(SIntro("timer", "الفقرة الخامسة", "تحت الضغط",
+            val pb = ArrayList<Slide>()
+            pb.add(SIntro("timer", labelOf("تحت الضغط"), "تحت الضغط",
                 "سؤال من كل مادة • " + secs + " ثانية للإجابة على الجميع • " + prp + " نقاط", NAVY_T))
-            slides.add(SPress(press, secs))
-            slides.add(SPressAns(press, prp))
-            slides.add(SBonus("مكافأة فقرة تحت الضغط", NAVY_T))
-            slides.add(SScore("بعد فقرة تحت الضغط"))
+            pb.add(SPress(press, secs))
+            pb.add(SPressAns(press, prp))
+            pb.add(SBonus("مكافأة فقرة تحت الضغط", NAVY_T))
+            pb.add(SScore("بعد فقرة تحت الضغط"))
+            blocks.add("تحت الضغط" to pb)
         }
 
         if (qsOf("عجلة الحظ").isNotEmpty()) {
-            slides.add(SIntro("refresh", "الفقرة السادسة", "عجلة الحظ",
-                "اختار المجال ورقم السؤال • " + timerOf("عجلة الحظ", 15) + " ثانية • " + secPtsOf("عجلة الحظ", 20) + " نقطة", NAVY_T))
-            slides.add(SWheelPick())
+            blocks.add("عجلة الحظ" to listOf(
+                SIntro("refresh", labelOf("عجلة الحظ"), "عجلة الحظ",
+                    "اختار المجال ورقم السؤال • " + timerOf("عجلة الحظ", 15) + " ثانية • " +
+                        secPtsOf("عجلة الحظ", 20) + " نقطة", NAVY_T),
+                SWheelPick()))
+        }
+
+        /* رصّ الفقرات + فاصل شعار كامل بين كل فقرة واللي بعدها */
+        blocks.forEachIndexed { i, (_, block) ->
+            slides.addAll(block)
+            val next = blocks.getOrNull(i + 1)?.first ?: "النتيجة النهائية"
+            slides.add(SLogoBreak(next, speedBreak = i == 0 && speed.isNotEmpty()))
         }
 
         slides.add(SFinal())
@@ -303,11 +371,17 @@ class MatchPlayActivity : FxActivity() {
         idx = i
         val s = slides.getOrNull(i) ?: run { finish(); return }
         pageNo.text = (i + 1).toString() + " / " + slides.size
+        undoWrap?.visibility = if (lastAward != null && s !is SFinal) View.VISIBLE else View.INVISIBLE
         progFill.post {
             progFill.pivotX = progFill.width.toFloat()
             progFill.animate().scaleX((i + 1f) / slides.size).setDuration(450).start()
         }
         render(s)
+        /* ✨ كل شريحة تدخل بهدوء — مش قطع مفاجئ */
+        content.alpha = 0f
+        content.translationY = dpf(10).toFloat()
+        content.animate().alpha(1f).translationY(0f)
+            .setDuration(Motion.NORMAL).setInterpolator(DecelerateInterpolator()).start()
     }
 
     /* 🎵 موسيقى كل فقرة — الأدمن بيختار الستايل لكل فقرة من لوحة الأدمن */
@@ -326,6 +400,8 @@ class MatchPlayActivity : FxActivity() {
         is SBonus -> "bonus"
         is SScore -> "score"
         is SFinal -> "final"
+        is SCover -> "intro"
+        is SLogoBreak -> "intro"
     }
     private var curScene = ""
 
@@ -387,9 +463,27 @@ class MatchPlayActivity : FxActivity() {
         pending.add(run); content.postDelayed(run, ms)
     }
 
+    /**
+     * 📐 صفحة العرض: جسم قابل للتمرير + أزرار ثابتة تحت.
+     * كانت المشكلة إن أي شريحة فيها عناصر كتير كانت بتطلع بره الشاشة في الوضع الأفقي،
+     * فزر «التالي» أو «يلا نبدأ» يختفي ويبقى العرض واقف. الحل ده يضمن إن كل زر متاح دائمًا.
+     */
+    private fun page(body: View, footer: View? = null, footerLp: LinearLayout.LayoutParams? = null) {
+        val sc = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false
+            addView(body, FrameLayout.LayoutParams(M, W))
+        }
+        content.addView(sc, lp(w = M, h = 0, weight = 1f))
+        footer?.let { content.addView(it, footerLp ?: lp(w = M, t = 6)) }
+    }
+
     private fun render(s: Slide) {
         clearRunning()
         content.removeAllViews()
+        content.setOnClickListener(null)
         updateScoreBar(false)
         applySectionMusic(s)
         val th = when (s) {
@@ -399,6 +493,8 @@ class MatchPlayActivity : FxActivity() {
             is SPress -> CREAM_T
             is SWheelQA -> CREAM_T
             is SBonus -> s.th
+            is SCover -> NAVY_T
+            is SLogoBreak -> NAVY_T
             else -> NAVY_T
         }
         root.background = vgrad(th.top, th.bottom)
@@ -417,19 +513,48 @@ class MatchPlayActivity : FxActivity() {
             is SBonus -> showBonus(s)
             is SScore -> showScore(s)
             is SFinal -> showFinal()
+            is SCover -> showCover()
+            is SLogoBreak -> showLogoBreak(s)
         }
     }
 
     private fun next() = show(idx + 1)
 
+    /* ↔️ إعادة نفس السؤال للفريق التاني بمؤقت جديد (وبيظبط شريحة الإجابة اللي بعدها) */
+    private fun reaskOther(s: SQ) {
+        val cur = s.isRight
+        if (cur != null) {
+            s.isRight = !cur
+            s.team = if (s.isRight == true) Store.rightTeam else Store.leftTeam
+            val nxt = slides.getOrNull(idx + 1)
+            if (nxt is SA && !nxt.starter && nxt.m == s.m) {
+                nxt.isRight = s.isRight; nxt.team = s.team
+            }
+        }
+        Sfx.whoosh()
+        show(idx)
+    }
+
+    /* ⚡ بعد سؤال السرعة: نعيد بناء الشرائح عشان الفريق اللي بدأ ياخد أول سؤال،
+       وبعدها ننتقل لفاصل الشعار اللي بين الفقرة الأولى والتانية */
+    private fun startAfterSpeed() {
+        buildSlides()
+        val br = slides.indexOfFirst { it is SLogoBreak }
+        show(if (br >= 0) br else 0)
+    }
+
     private var shownR = 0
     private var shownL = 0
     private fun updateScoreBar(anim: Boolean) {
-        scoreR.text = Store.rightScore.toString()
-        scoreL.text = Store.leftScore.toString()
         if (anim) {
+            /* ✨ الأرقام بتعدّ لفوق/لتحت بنعومة بدل ما تقفز مرة واحدة */
+            scoreR.countTo(shownR, Store.rightScore)
+            scoreL.countTo(shownL, Store.leftScore)
             if (Store.rightScore != shownR) scoreR.pop()
             if (Store.leftScore != shownL) scoreL.pop()
+        } else {
+            scoreR.text = Store.rightScore.toString()
+            scoreL.text = Store.leftScore.toString()
         }
         shownR = Store.rightScore; shownL = Store.leftScore
     }
@@ -456,7 +581,7 @@ class MatchPlayActivity : FxActivity() {
 
     /* ⭐ التسجيل الموحّد: النقطة على الفريق + على السؤال (سجل الماتشات)
        + نقطة طايرة + تاج 👑 لما فريق ياخد الصدارة + وميض دهبي على رقم النقاط */
-    private fun score(isRight: Boolean, pts: Int, q: String, sec: String) {
+    private fun score(isRight: Boolean, pts: Int, q: String, sec: String, item: MatchItem? = null) {
         if (pts == 0) {
             MatchLog.logQ(applicationContext, match.id, q, sec, if (isRight) 1 else 2, 0)
             return
@@ -465,10 +590,34 @@ class MatchPlayActivity : FxActivity() {
         Store.addScore(isRight, pts)
         val after = leader()
         MatchLog.logQ(applicationContext, match.id, q, sec, if (isRight) 1 else 2, pts)
+        lastAward = LastAward(isRight, pts, q, sec, item)
+        undoWrap?.visibility = View.VISIBLE
         val tookLead = after != 0 && after == (if (isRight) 1 else 2) && before != after
         fly((if (tookLead) "+" else "+") + pts, isRight)
         updateScoreBar(true)
+        if (pts > 0) screenFlash(0xFF2E8B57.toInt(), peak = 0.28f, hold = 900L, fade = 350L)
         if (tookLead) flash(if (after == 1) scoreR else scoreL)
+    }
+
+    /* ↩️ تراجع عن آخر نقطة: بيرجّع النقاط ويمسح سطرها من السجل ويرجع لشريحة الإجابة */
+    private fun undoLastAward(item: MatchItem? = null) {
+        val u = lastAward ?: run { toast("مفيش نقطة اتسجلت لسه"); return }
+        if (item != null && u.item != item) return
+        Store.addScore(u.isRight, -u.pts)
+        MatchLog.undoQ(applicationContext, match.id, u.q)
+        if (u.item != null) awarded.remove(u.item)
+        lastAward = null
+        undoWrap?.visibility = View.INVISIBLE
+        updateScoreBar(true)
+        if (resultRecorded) MatchLog.finalScore(applicationContext, match.id,
+            Store.rightTeam, Store.leftTeam, Store.rightScore, Store.leftScore)
+        Sfx.whoosh()
+        toast("↩️ اتراجعت عن آخر نقطة — سجّلها للفريق الصح")
+        if (u.item != null) {
+            val target = slides.indexOfFirst { it is SA && !it.starter && it.m == u.item }
+            if (target >= 0) { show(target); return }
+        }
+        show(idx)
     }
 
     /* وميض على رقم النقاط لما فريق ياخد الصدارة */
@@ -507,11 +656,13 @@ class MatchPlayActivity : FxActivity() {
         val pill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             background = rounded(pillColor, 99); setPadding(dp(14), dp(5), dp(10), dp(5)); elevation = dpf(3) }
-        pill.addView(tv(label, 13.5f, true, if (pillColor == gold) navyDeep else Color.WHITE), lp(w = W, r = 8))
+        pill.addView(tv(label, 13.5f, true, if (pillColor == gold) navyDeep else Color.WHITE).apply {
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            maxWidth = dp(220) }, lp(w = W, r = 8))
         pill.addView(ico(iconKind, if (pillColor == gold) navyDeep else Color.WHITE, 2.2f), lp(w = dp(18), h = dp(18)))
         row.addView(pill)
         row.addView(Space(this), lp(w = 0, weight = 1f))
-        row.addView(tv(cnt, 12.5f, true, if (onCream) 0xAA1B3564.toInt() else 0xCCE7C568.toInt()))
+        row.addView(tv(cnt, 12.5f, true, if (onCream) 0xE61B3564.toInt() else 0xF2E7C568.toInt()))
         return row
     }
 
@@ -686,6 +837,216 @@ class MatchPlayActivity : FxActivity() {
             (if (li.isNotEmpty()) li + ")  " else "") + (m.opts.getOrNull(m.c) ?: "")
         } else m.answer
 
+    /* ---------- 🎬 افتتاحية العرض ---------- */
+    private fun showCover() {
+        content.gravity = Gravity.CENTER
+        val hasQ = Store.matchItems(match.id).isNotEmpty()
+        /* 🔽 المحتوى كله داخل تمرير — عشان زر البدء يفضل ظاهر على أي شاشة */
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
+        val halo = FrameLayout(this)
+        val glow = View(this).apply { background = circle(0x22C9A227) }
+        halo.addView(glow, FrameLayout.LayoutParams(dp(112), dp(112), Gravity.CENTER))
+        val dashed = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT)
+                setStroke(dp(2), gold, dpf(8), dpf(6)) } }
+        halo.addView(dashed, FrameLayout.LayoutParams(dp(96), dp(96), Gravity.CENTER))
+        dashed.startAnimation(RotateAnimation(0f, 360f, Animation.RELATIVE_TO_SELF, 0.5f,
+            Animation.RELATIVE_TO_SELF, 0.5f).apply {
+            duration = 16000; repeatCount = Animation.INFINITE; interpolator = LinearInterpolator() })
+        val logo = AppLogo.view(this, 72)
+        logo.background = rounded(Color.WHITE, 99); logo.clipToOutline = true; logo.elevation = dpf(8)
+        halo.addView(logo, FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER))
+        col.addView(halo, lp(w = dp(112), h = dp(112)))
+        glow.pulse(); logo.pulse()
+
+        val comp = Store.settings.compName
+        val season = Store.settings.seasonName
+        val subLine = if (season.isNotBlank() && !comp.contains(season))
+            "$season  •  العرض المباشر" else "العرض المباشر"
+        col.addView(tv(comp, if (comp.length > 26) 13f else 15f, true, goldL)
+            .apply { gravity = Gravity.CENTER }, lp(w = M, t = 8))
+        col.addView(tv(subLine, 10.5f, false, 0xFFF7EFDC.toInt())
+            .apply { gravity = Gravity.CENTER }, lp(w = M, t = 2))
+        val motto = Store.settings.coverNote.trim()
+        if (motto.isNotBlank())
+            col.addView(tv(motto, 12f, true, goldL).apply {
+                gravity = Gravity.CENTER; maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                background = rounded(0x22C9A227, 99)
+                setPadding(dp(14), dp(5), dp(14), dp(5)) }, lp(w = W, t = 4).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        col.addView(tv(match.name, if (match.name.length > 20) 24f else 31f, true, Color.WHITE)
+            .apply { gravity = Gravity.CENTER }, lp(w = M, t = 6))
+        val stage = Store.stageById(match.stageId)?.name ?: ""
+        if (stage.isNotBlank()) col.addView(tv("🏟 $stage", 12.5f, true, goldL)
+            .apply { gravity = Gravity.CENTER }, lp(w = M, t = 2))
+
+        val teams = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        teams.addView(coverTeam(Store.rightTeam, rightC, true), lp(w = 0, weight = 1f))
+        val vs = FrameLayout(this)
+        vs.addView(View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xFFEFD89A.toInt())
+                setStroke(dp(2), gold)
+            }; elevation = dpf(8)
+        }, FrameLayout.LayoutParams(dp(54), dp(54), Gravity.CENTER))
+        vs.addView(tv("VS", 16f, true, navyDeep).apply {
+            gravity = Gravity.CENTER; typeface = android.graphics.Typeface.create(appFont(), android.graphics.Typeface.BOLD)
+        }, FrameLayout.LayoutParams(M, M, Gravity.CENTER))
+        vs.addView(tv("✦", 10f, true, 0x99C9A227.toInt()).apply { gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP },
+            FrameLayout.LayoutParams(W, W, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = dp(4) })
+        teams.addView(vs, lp(w = dp(56), h = dp(56), l = 8, r = 8))
+        teams.addView(coverTeam(Store.leftTeam, leftC, false), lp(w = 0, weight = 1f))
+        col.addView(teams, lp(w = M, t = 12))
+        teams.entrance(140L, 26f)
+
+        if (training) col.addView(tv("🧪 وضع التدريب — النتيجة مش هتتسجل في السجل الرسمي",
+            11.5f, true, goldL).apply { gravity = Gravity.CENTER }, lp(w = M, t = 8))
+
+        val sc = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(col, FrameLayout.LayoutParams(M, W))
+        }
+        content.addView(sc, lp(w = M, h = 0, weight = 1f))
+
+        /* ⚠️ لو الماتش مفيهوش أسئلة — نقولها بوضوح ونمنع البدء بدل ما يروح للنتيجة على طول */
+        if (!hasQ) {
+            content.addView(tv("⚠️ الماتش ده لسه مفيهوش أسئلة — ضيف أسئلة من لوحة الأدمن الأول",
+                11.5f, true, 0xFFFFE0B2.toInt()).apply {
+                gravity = Gravity.CENTER; background = rounded(0x33B03A2E, 12)
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+            }, lp(w = M, t = 6))
+        }
+
+        /* زر البدء ثابت تحت — مش بيتأثر بطول المحتوى */
+        content.addView(btn(if (hasQ) "ابدأ العرض ‹" else "مفيش أسئلة — راجع لوحة الأدمن",
+            bg = if (hasQ) gold else 0x55FFFFFF, fg = if (hasQ) navyDeep else 0xFFF7EFDC.toInt(), r = 99) {
+            if (!hasQ) {
+                toast("الماتش ده لسه مفيهوش أسئلة — ضيف أسئلة من لوحة الأدمن الأول")
+                return@btn
+            }
+            Sfx.stinger(); next()
+        }, lp(w = dp(280), t = 8).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        content.addView(tv(if (hasQ) "أو دوس في أي مكان على الشاشة للبدء" else "الماتش محتاج سؤال واحد على الأقل",
+            9.5f, false, 0x99F7EFDC.toInt())
+            .apply { gravity = Gravity.CENTER }, lp(w = M, t = 4))
+
+        /* لمسة سريعة: أي ضغطة على الغلاف تبدأ العرض */
+        if (hasQ) {
+            sc.setOnClickListener { Sfx.stinger(); next() }
+            col.setOnClickListener { Sfx.stinger(); next() }
+        }
+    }
+
+    private fun coverTeam(name: String, color: Int, isRight: Boolean): View {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(color, 0xFF0B1730.toInt())).apply {
+                cornerRadius = dpf(20); setStroke(dp(2), 0xAAE7C568.toInt()) }
+            elevation = dpf(8); setPadding(dp(10), dp(12), dp(10), dp(12))
+        }
+        c.addView(tv(name, if (name.length > 16) 14f else 18f, true, Color.WHITE)
+            .apply { gravity = Gravity.CENTER; maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END }, lp(w = M))
+        c.addView(tv(if (isRight) "الفريق الأيمن" else "الفريق الأيسر", 10f, false, 0xCCFFFFFF.toInt())
+            .apply { gravity = Gravity.CENTER }, lp(w = M, t = 2))
+        return c
+    }
+
+    /* ---------- 🖼 فاصل الشعار بين الفقرات ---------- */
+    private fun showLogoBreak(s: SLogoBreak) {
+        content.gravity = Gravity.CENTER
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
+        val halo = FrameLayout(this)
+        val glow = View(this).apply { background = circle(0x2AC9A227) }
+        halo.addView(glow, FrameLayout.LayoutParams(dp(150), dp(150), Gravity.CENTER))
+        val dashed = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT)
+                setStroke(dp(2), 0x88E7C568.toInt(), dpf(9), dpf(7)) } }
+        halo.addView(dashed, FrameLayout.LayoutParams(dp(132), dp(132), Gravity.CENTER))
+        dashed.startAnimation(RotateAnimation(0f, 360f, Animation.RELATIVE_TO_SELF, 0.5f,
+            Animation.RELATIVE_TO_SELF, 0.5f).apply {
+            duration = 22000; repeatCount = Animation.INFINITE; interpolator = LinearInterpolator() })
+        val logo = AppLogo.view(this, 92)
+        logo.background = rounded(Color.WHITE, 99); logo.clipToOutline = true; logo.elevation = dpf(10)
+        halo.addView(logo, FrameLayout.LayoutParams(dp(94), dp(94), Gravity.CENTER))
+        col.addView(halo, lp(w = dp(150), h = dp(150)))
+        glow.pulse(); logo.pulse()
+
+        col.addView(tv(Store.settings.compName,
+            if (Store.settings.compName.length > 26) 13f else 15f, true, goldL)
+            .apply { gravity = Gravity.CENTER }, lp(w = M, t = 4))
+        col.addView(tv("✦  " + Store.settings.seasonName + "  ✦", 11f, false, 0xFFF7EFDC.toInt())
+            .apply { gravity = Gravity.CENTER }, lp(w = M, t = 2))
+        col.addView(tv(s.nextTitle, 26f, true, Color.WHITE)
+            .apply { gravity = Gravity.CENTER; maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END }, lp(w = M, t = 8))
+
+        /* نتيجة سريعة — الأدمن يشوف الوقوف قبل الفقرة الجاية */
+        val scoreRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        scoreRow.addView(breakScore(Store.rightTeam, Store.rightScore, rightC), lp(w = 0, weight = 1f, r = 6))
+        scoreRow.addView(breakScore(Store.leftTeam, Store.leftScore, leftC), lp(w = 0, weight = 1f, l = 6))
+        col.addView(scoreRow, lp(w = M, t = 10))
+        scoreRow.entrance(120L, 20f)
+
+        /* الأزرار ثابتة تحت — مش بتتأثر بطول المحتوى */
+        val foot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        foot.addView(btn("التالي ‹", bg = gold, fg = navyDeep, r = 99) {
+            Sfx.whoosh(); next()
+        }, lp(w = dp(210)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        if (s.speedBreak) {
+            foot.addView(chipBtn("⚡ تصحيح مين يبدأ المسابقة", bg = 0x33FFFFFF, fg = Color.WHITE) {
+                val cur = speedStarterRight
+                val curName = if (cur == true) Store.rightTeam else Store.leftTeam
+                choiceDialog("مين يبدأ المسابقة؟",
+                    "سؤال السرعة بيحدد مين يبدأ. الاختيار الحالي: $curName",
+                    listOf(
+                        ChoiceBtn(Store.rightTeam + (if (cur == true) "  ✓" else ""), rightC, Color.WHITE) {
+                            speedStarterRight = true; buildSlides()
+                            show(slides.indexOfFirst { it is SLogoBreak }.coerceAtLeast(0))
+                            toast("⚡ " + Store.rightTeam + " هيبدأ الفقرات")
+                        },
+                        ChoiceBtn(Store.leftTeam + (if (cur == false) "  ✓" else ""), leftC, Color.WHITE) {
+                            speedStarterRight = false; buildSlides()
+                            show(slides.indexOfFirst { it is SLogoBreak }.coerceAtLeast(0))
+                            toast("⚡ " + Store.leftTeam + " هيبدأ الفقرات")
+                        }), "رجوع")
+            }, lp(w = W, t = 6).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        }
+        page(col, foot)
+    }
+
+    private fun breakScore(name: String, score: Int, color: Int): View {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(color, 0xFF0B1730.toInt())).apply {
+                cornerRadius = dpf(16); setStroke(dp(1), 0x66E7C568.toInt()) }
+            setPadding(dp(12), dp(7), dp(8), dp(7))
+        }
+        c.addView(tv(name, if (name.length > 14) 11.5f else 13f, true, Color.WHITE)
+            .apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
+            lp(w = 0, weight = 1f, r = 8))
+        c.addView(tv(score.toString(), 19f, true, goldL).apply {
+            gravity = Gravity.CENTER; background = rounded(0x33000000, 99)
+            minWidth = dp(38); setPadding(dp(8), dp(2), dp(8), dp(2)) })
+        return c
+    }
+
     /* ---------- شريحة الفقرة ---------- */
     private fun showIntro(s: SIntro) {
         content.gravity = Gravity.CENTER
@@ -693,9 +1054,10 @@ class MatchPlayActivity : FxActivity() {
 
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
         col.addView(tv(s.label, 15f, true, goldL))
-        col.addView(tv(s.title, 38f, true, Color.WHITE), lp(t = 2))
-        col.addView(tv(s.sub, 14f, false, 0xFFF7EFDC.toInt()), lp(t = 8))
-        col.addView(btn("ابدأ ‹", bg = gold, fg = navyDeep, r = 99) { next() }, lp(w = dp(190), t = 18))
+        col.addView(tv(s.title, if (s.title.length > 16) 30f else 38f, true, Color.WHITE)
+            .apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }, lp(t = 2))
+        col.addView(tv(s.sub, 14f, false, 0xFFF7EFDC.toInt())
+            .apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END }, lp(t = 8))
         row.addView(col, lp(w = 0, weight = 1f))
 
         val halo = FrameLayout(this)
@@ -715,7 +1077,8 @@ class MatchPlayActivity : FxActivity() {
         row.addView(halo, lp(w = dp(176), h = dp(176), l = 10))
         glow.pulse()
 
-        content.addView(row, lp(w = M))
+        page(row, btn("ابدأ ‹", bg = gold, fg = navyDeep, r = 99) { next() },
+            lp(w = dp(210)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         col.entrance(80L, 30f)
         halo.pop(120L)
     }
@@ -723,16 +1086,32 @@ class MatchPlayActivity : FxActivity() {
     /* ---------- شريحة السؤال (كريمي) ---------- */
     private fun showQuestion(s: SQ) {
         content.gravity = Gravity.TOP
-        content.addView(metaRow(subjLabel(s.m), Ico.forSubject(subjLabel(s.m)), s.pill, s.cnt, true), lp(w = M))
+        val isSpeed = key(s.m.section) == key("سؤال السرعة")
 
+        /* الكارت الأول عشان نعرف هل فيه اختيارات (بيحدد لو محتاجين نختار الفريق) */
         val card = questionCard(s.m, true)
         val grid = curGrid
-        content.addView(card, lp(w = M, h = 0, weight = 1f, t = 6))
-        card.entrance(80L, 34f)
-
-        val st = McState(s.isRight)
         val isMc = s.m.type == "mc" && grid != null
         val needPick = isMc && s.isRight == null
+        val st = McState(s.isRight)
+
+        content.addView(metaRow(subjLabel(s.m), Ico.forSubject(subjLabel(s.m)), s.pill,
+            s.cnt + " • " + (if (s.pts > 0) s.pts.toString() + " نقطة" else "بدون نقاط"), true),
+            lp(w = M))
+
+        /* 👥 اختيار «مين جاوب؟» بقى فوق الكارت — أوضح وأوسع من ما يكون محشور في شريط التايمر */
+        if (needPick) content.addView(teamPicker(st, true), lp(w = M, t = 4))
+
+        content.addView(card, lp(w = M, h = 0, weight = 1f, t = 6))
+        card.entrance(80L, 34f)
+        /* ✨ لحظة تشويق: وميض ذهبي خفيف + نبضة + الكارت يدخل بحجم أكبر شوية */
+        content.post {
+            screenFlash(0xFFC9A227.toInt(), peak = 0.10f, hold = 220L, fade = 260L)
+            if (s.timer > 0) Sfx.heartbeat()
+            card.scaleX = 0.94f; card.scaleY = 0.94f
+            card.animate().scaleX(1f).scaleY(1f).setDuration(380)
+                .setInterpolator(OvershootInterpolator(1.06f)).start()
+        }
 
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val rt = RingTimer(this, 58)
@@ -741,14 +1120,26 @@ class MatchPlayActivity : FxActivity() {
 
         fun say(text: String, color: Int) {
             center.removeAllViews()
-            val t = tv(text, 14.5f, true, Color.WHITE).apply {
+            val t = tv(text, 14f, true, Color.WHITE).apply {
                 gravity = Gravity.CENTER; background = rounded(color, 99); elevation = dpf(4)
-                setPadding(dp(16), dp(8), dp(16), dp(8)) }
-            center.addView(t, FrameLayout.LayoutParams(W, W, Gravity.CENTER))
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(dp(12), dp(8), dp(12), dp(8)) }
+            center.addView(t, FrameLayout.LayoutParams(M, W, Gravity.CENTER))
             t.pop()
         }
         fun reveal(label: String = "كشف الإجابة ‹"): View =
             btn(label, bg = navy, fg = Color.WHITE, r = 99) { show(idx + 1) }
+        val reask = chipBtn("🔄 إعادة", bg = 0x221B3564, fg = navy) {
+            Sfx.tick()
+            val other = s.isRight?.let { if (it) Store.leftTeam else Store.rightTeam }
+            val opts = ArrayList<ChoiceBtn>()
+            opts.add(ChoiceBtn("نفس الوضع — مؤقت جديد", C.NAVY, Color.WHITE) { show(idx) })
+            if (s.isRight != null)
+                opts.add(ChoiceBtn("الفريق التاني: " + other, gold, navyDeep) { reaskOther(s) })
+            else
+                opts.add(ChoiceBtn("اختيار الفريق من جديد", gold, navyDeep) { show(idx) })
+            choiceDialog("إعادة السؤال", "المؤقت هيبدأ من الأول — اختار مين يجاوب", opts, "إلغاء")
+        }
         fun setActions(vararg v: View) {
             acts.removeAllViews()
             v.forEachIndexed { i, b -> acts.addView(b, lp(w = W, l = if (i == 0) 0 else 8)) }
@@ -756,8 +1147,9 @@ class MatchPlayActivity : FxActivity() {
         fun timeOut() {
             if (st.done) return
             st.done = true
+            screenFlash(0xFFB03A2E.toInt(), peak = 0.32f, hold = 1000L, fade = 350L)
             say("انتهى الوقت", maroon)
-            setActions(reveal())
+            setActions(reveal(), reask)
         }
 
         if (s.timer > 0) {
@@ -765,27 +1157,29 @@ class MatchPlayActivity : FxActivity() {
             bar.addView(rt, lp(w = dp(58), h = dp(58)))
             rt.pop()
             rt.start(s.timer) { timeOut() }
-        } else bar.addView(Space(this), lp(w = dp(58)))
-        bar.addView(Space(this), lp(w = 0, weight = 1f))
+        } else bar.addView(Space(this), lp(w = dp(58), h = dp(58)))
 
-        /* الوسط: اختيار الفريق / دور الفريق / الجرس */
-        if (needPick) {
-            center.addView(teamPicker(st, true), FrameLayout.LayoutParams(W, W, Gravity.CENTER))
-        } else if (s.bell) {
-            val b = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            b.addView(ico("bell", maroon, 2.2f), lp(w = dp(20), h = dp(20), l = 6))
-            b.addView(tv("أول من يضغط الزرار يجاوب", 12.5f, true, maroon), lp(w = W))
-            center.addView(b, FrameLayout.LayoutParams(W, W, Gravity.CENTER)); b.pulse()
-        } else if (s.team != null) {
-            val r = s.isRight == true
-            center.addView(tv("دور " + s.team, 14f, true, Color.WHITE).apply {
-                background = rounded(if (r) rightC else leftC, 99); elevation = dpf(4)
-                setPadding(dp(16), dp(7), dp(16), dp(7)) }, FrameLayout.LayoutParams(W, W, Gravity.CENTER))
+        /* الوسط: تنبيه الزرار / دور الفريق (اختيار الفريق بقى فوق الكارت) */
+        if (!needPick) {
+            if (s.bell) {
+                val b = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                b.addView(ico("bell", maroon, 2.2f), lp(w = dp(20), h = dp(20), l = 4))
+                b.addView(tv("أول من يضغط الزرار يجاوب", 12f, true, maroon)
+                    .apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
+                    lp(w = W, l = 6))
+                center.addView(b, FrameLayout.LayoutParams(M, W, Gravity.CENTER)); b.pulse()
+            } else if (s.team != null) {
+                val r = s.isRight == true
+                center.addView(tv("دور " + s.team, 13.5f, true, Color.WHITE).apply {
+                    gravity = Gravity.CENTER
+                    maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                    background = rounded(if (r) rightC else leftC, 99); elevation = dpf(4)
+                    setPadding(dp(12), dp(7), dp(12), dp(7)) }, FrameLayout.LayoutParams(M, W, Gravity.CENTER))
+            }
         }
-        bar.addView(center, lp(w = W))
-        bar.addView(Space(this), lp(w = 0, weight = 1f))
+        bar.addView(center, lp(w = 0, weight = 1f, l = 8, r = 8))
         bar.addView(acts, lp(w = W))
-        setActions(reveal())
+        setActions(reveal(), reask)
         content.addView(bar, lp(w = M, t = 6))
 
         if (isMc && grid != null) grid.onPick = pick@{ j ->
@@ -799,13 +1193,20 @@ class MatchPlayActivity : FxActivity() {
             if (j == s.m.c) {
                 grid.mark(j, 1)
                 (0..3).filter { it != j }.forEach { grid.mark(it, 3) }
-                score(side, s.pts, s.m.q, s.m.section)
+                if (isSpeed) speedStarterRight = side
+                score(side, s.pts, s.m.q, s.m.section, s.m)
                 awarded[s.m] = if (side) 1 else 2
                 Sfx.correct(); Sfx.applause(); smallBurst()
-                say("✓ فريق " + name + " جاوب صح" + (if (s.pts > 0) "  +" + s.pts else ""), okGreen)
+                screenFlash(0xFF2E8B57.toInt(), peak = 0.34f, hold = 1000L, fade = 350L)
+                if (isSpeed)
+                    say("⚡ فريق " + name + " جاوب الأول — هيبدأ المسابقة", okGreen)
+                else
+                    say("✓ فريق " + name + " جاوب صح" + (if (s.pts > 0) "  +" + s.pts else ""), okGreen)
                 setActions(reveal("متابعة ‹"))
             } else {
                 st.tried.add(j); grid.mark(j, 2); Sfx.wrong()
+                screenFlash(0xFFB03A2E.toInt(), peak = 0.32f, hold = 1000L, fade = 350L)
+                card.shake()
                 say("✕ فريق " + name + " جاوب غلط", 0xFFB03A2E.toInt())
                 if (!st.otherTried) {
                     val other = if (side) Store.leftTeam else Store.rightTeam
@@ -813,63 +1214,154 @@ class MatchPlayActivity : FxActivity() {
                         st.otherTried = true; st.who = !side; st.done = false; st.repaint?.invoke()
                         say("دور فريق " + other, if (side) leftC else rightC)
                         if (s.timer > 0) rt.start(s.timer) { timeOut() }
-                        setActions(reveal())
+                        setActions(reveal(), reask)
                     }
-                    setActions(steal, reveal())
-                } else setActions(reveal())
+                    setActions(steal, reveal(), reask)
+                } else setActions(reveal(), reask)
             }
             }
         }
     }
 
+    /* ---------- ⚡ سؤال السرعة: مين يبدأ؟ ---------- */
+    private fun showSpeedStarter(s: SA) {
+        content.gravity = Gravity.CENTER
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
+        col.addView(iconCircle("bolt", 64, goldL, 0xFF1B2C50.toInt(), gold, 3),
+            lp(w = dp(64), h = dp(64)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        col.addView(tv("سؤال السرعة", 25f, true, goldL).apply { gravity = Gravity.CENTER },
+            lp(w = M, t = 4))
+        col.addView(tv("من غير نقاط — بيحدد مين يبدأ المسابقة", 12f, false, 0xFFF7EFDC.toInt())
+            .apply { gravity = Gravity.CENTER }, lp(w = M, t = 2))
+
+        val ans = ansText(s.m)
+        col.addView(tv(ans, if (ans.length > 40) 17f else 22f, true, Color.WHITE).apply {
+            gravity = Gravity.CENTER; background = rounded(navy, 18, 2, gold)
+            maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(18), dp(9), dp(18), dp(9)) }, lp(w = M, t = 10))
+
+        val starter = speedStarterRight
+        if (starter != null) {
+            val nm = if (starter) Store.rightTeam else Store.leftTeam
+            col.addView(tv("⚡ فريق $nm جاوب الأول — هيبدأ المسابقة", 15f, true, goldL)
+                .apply { gravity = Gravity.CENTER; background = rounded(0x33C9A227, 99)
+                    maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(dp(16), dp(8), dp(16), dp(8)) }, lp(w = M, t = 10))
+        } else {
+            col.addView(tv("مين جاوب الأول؟ اضغط على الفريق", 13.5f, true, 0xFFF7EFDC.toInt())
+                .apply { gravity = Gravity.CENTER }, lp(w = M, t = 10))
+        }
+
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        row.addView(starterBtn(Store.rightTeam, true), lp(w = 0, weight = 1f, r = 6))
+        row.addView(starterBtn(Store.leftTeam, false), lp(w = 0, weight = 1f, l = 6))
+        col.addView(row, lp(w = M, t = 8))
+        row.entrance(160L, 20f)
+
+        /* الأزرار ثابتة تحت — مضمونة الظهور على أي شاشة */
+        val foot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        foot.addView(btn("يلا نبدأ ‹", bg = gold, fg = navyDeep, r = 99) {
+            Sfx.stinger(); startAfterSpeed()
+        }, lp(w = dp(230)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        foot.addView(chipBtn("مفيش حد جاوب — " + Store.rightTeam + " يبدأ ‹",
+            bg = 0x33FFFFFF, fg = Color.WHITE) {
+            speedStarterRight = true
+            startAfterSpeed()
+        }, lp(w = W, t = 6).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        page(col, foot)
+    }
+
+    private fun starterBtn(name: String, isRight: Boolean): View {
+        val on = speedStarterRight == isRight
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(if (isRight) rightC else leftC, 0xFF0B1730.toInt())).apply {
+                cornerRadius = dpf(18); setStroke(dp(if (on) 3 else 1),
+                    if (on) goldL else 0x66FFFFFF.toInt()) }
+            setPadding(dp(12), dp(11), dp(12), dp(11)); elevation = dpf(if (on) 8 else 3)
+        }
+        c.addView(tv((if (on) "⚡ " else "") + name, if (name.length > 14) 13f else 16f, true,
+            if (on) goldL else Color.WHITE).apply { maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END }, lp(w = 0, weight = 1f))
+        c.addView(tv(if (on) "يبدأ" else "اختار", 10.5f, true,
+            if (on) goldL else 0xCCFFFFFF.toInt()).apply { background = rounded(0x33000000, 99)
+            setPadding(dp(8), dp(3), dp(8), dp(3)) }, lp(w = W, l = 8))
+        c.setOnClickListener {
+            speedStarterRight = isRight; Sfx.coin(); Sfx.stinger()
+            show(idx)
+        }
+        c.pressScale()
+        return c
+    }
+
     /* ---------- شريحة الإجابة ---------- */
     private fun showAnswer(s: SA) {
+        if (s.starter) { showSpeedStarter(s); return }
         content.gravity = Gravity.CENTER_HORIZONTAL
         val th = if (s.maroonTheme) MAROON_T else NAVY_T
-        content.addView(metaRow(subjLabel(s.m), Ico.forSubject(subjLabel(s.m)), gold, "", false), lp(w = M))
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
+        col.addView(metaRow(subjLabel(s.m), Ico.forSubject(subjLabel(s.m)), gold, "", false), lp(w = M))
 
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         val medal = FrameLayout(this)
         val halo = View(this).apply { background = circle(0x33E7C568) }
-        medal.addView(halo, FrameLayout.LayoutParams(dp(62), dp(62), Gravity.CENTER))
+        medal.addView(halo, FrameLayout.LayoutParams(dp(58), dp(58), Gravity.CENTER))
         halo.pulse()
         val check = FrameLayout(this).apply { background = circle(goldL); elevation = dpf(6) }
         check.addView(ico("check", navyDeep, 3f), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-        medal.addView(check, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
+        medal.addView(check, FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER))
         check.pop(40L)
-        head.addView(medal, lp(w = dp(62), h = dp(62), l = 10))
-        head.addView(tv("الإجابة الصحيحة", 26f, true, goldL), lp(w = W))
-        content.addView(head, lp(w = M, t = 2))
+        head.addView(medal, lp(w = dp(58), h = dp(58), l = 8))
+        head.addView(tv("الإجابة الصحيحة", 24f, true, goldL), lp(w = W))
+        col.addView(head, lp(w = M, t = 2))
 
-        content.addView(tv(s.m.q, 12.5f, false, 0xCCF7EFDC.toInt()).apply {
+        col.addView(tv(s.m.q, 12.5f, false, 0xCCF7EFDC.toInt()).apply {
             gravity = Gravity.CENTER; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
-        }, lp(w = M, t = 0, l = 40, r = 40))
+        }, lp(w = M, l = 40, r = 40))
 
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(th.card, 0xFF3A5A8C.toInt())).apply { cornerRadius = dpf(24); setStroke(dp(3), gold) }
             elevation = dpf(12)
-            setPadding(dp(22), dp(14), dp(22), dp(14)) }
+            setPadding(dp(22), dp(12), dp(22), dp(12)) }
         if (s.m.type == "mc") {
             box.addView(tv(LET.getOrNull(s.m.c) ?: "", 24f, true, navyDeep).apply {
                 gravity = Gravity.CENTER; background = circle(goldL) }, lp(w = dp(46), h = dp(46), l = 14))
         }
         val at = if (s.m.type == "mc") (s.m.opts.getOrNull(s.m.c) ?: "") else s.m.answer
-        box.addView(tv(at, ansSize(at), true, Color.WHITE).apply { gravity = Gravity.CENTER }, lp(w = W))
-        content.addView(box, lp(w = W, t = 8).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        box.addView(tv(at, ansSize(at), true, Color.WHITE).apply {
+            gravity = Gravity.CENTER; maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END
+        }, lp(w = W))
+        col.addView(box, lp(w = M, t = 8))
         box.flipIn(140L)   /* ✨ الإجابة بتتقلب زي ورقة — دخول ثلاثي الأبعاد */
 
-        content.addView(Space(this), lp(w = M, h = 0, weight = 1f))
+        /* الأزرار ثابتة تحت — الإجابة الطويلة بتسكرول والزر مايتقصش */
+        val foot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
         val got = awarded[s.m]
         if (got != null) {
             val nm = if (got == 1) Store.rightTeam else Store.leftTeam
-            content.addView(tv("✓ فريق " + nm + " أخد النقط", 15f, true, Color.WHITE).apply {
+            col.addView(tv("✓ فريق " + nm + " أخد النقط", 15f, true, Color.WHITE).apply {
                 gravity = Gravity.CENTER; background = rounded(okGreen, 99)
-                setPadding(dp(18), dp(8), dp(18), dp(8)) }, lp(w = W).apply { gravity = Gravity.CENTER_HORIZONTAL })
-            content.addView(btn("متابعة ‹", bg = gold, fg = navyDeep, r = 99) { next() },
-                lp(w = dp(220), t = 8).apply { gravity = Gravity.CENTER_HORIZONTAL })
+                maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(dp(18), dp(8), dp(18), dp(8)) }, lp(w = M, t = 10))
+            val gotRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+            gotRow.addView(btn("متابعة ‹", bg = gold, fg = navyDeep, r = 99) { next() },
+                lp(w = 0, weight = 1f, r = 5))
+            gotRow.addView(chipBtn("↩️ تراجع", bg = 0x33FFFFFF, fg = Color.WHITE) {
+                undoLastAward(s.m)
+            }, lp(w = W, l = 5))
+            foot.addView(gotRow, lp(w = M))
+            page(col, foot)
             return
         }
 
@@ -878,17 +1370,28 @@ class MatchPlayActivity : FxActivity() {
             val lbl = if (s.pts > 0) " +" + s.pts else " جاوب صح"
             awardRow.addView(award("● " + Store.rightTeam + lbl, true, s.pts, item = s.m) { next() }, lp(w = 0, weight = 1f, r = 6))
             awardRow.addView(award("● " + Store.leftTeam + lbl, false, s.pts, item = s.m) { next() }, lp(w = 0, weight = 1f, l = 6))
-            content.addView(awardRow, lp(w = M))
-            content.addView(chipBtn("مفيش حد جاوب — متابعة ‹", bg = 0x33FFFFFF, fg = Color.WHITE) { next() },
-                lp(w = W, t = 6).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            foot.addView(awardRow, lp(w = M))
+            foot.addView(chipBtn("مفيش حد جاوب — متابعة ‹", bg = 0x33FFFFFF, fg = Color.WHITE) { next() },
+                lp(w = M, t = 6).apply { gravity = Gravity.CENTER_HORIZONTAL })
         } else {
             val r = s.isRight ?: true
             awardRow.addView(award("✓  صح +" + s.pts, r, s.pts, item = s.m) { next() }, lp(w = 0, weight = 1f, r = 6))
             awardRow.addView(award("✕  غلط", r, 0, neutral = true) { next() }, lp(w = 0, weight = 1f, l = 6))
-            content.addView(awardRow, lp(w = M))
-            content.addView(tv("دور " + (s.team ?: ""), 12f, true, 0x99FFFFFF.toInt()).apply { gravity = Gravity.CENTER },
-                lp(w = M, t = 4))
+            foot.addView(awardRow, lp(w = M))
+            /* ↔️ تصحيح سريع: لو الفريق التاني هو اللي جاوب صح — نقطة ليه على طول */
+            if (s.pts > 0) {
+                val other = if (r) Store.leftTeam else Store.rightTeam
+                foot.addView(chipBtn("↔ تصحيح: " + other + " +" + s.pts,
+                    bg = 0x33FFFFFF, fg = Color.WHITE) {
+                    score(!r, s.pts, s.m.q, s.m.section, s.m)
+                    awarded[s.m] = if (!r) 1 else 2
+                    next()
+                }, lp(w = M, t = 6).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            }
+            col.addView(tv("دور " + (s.team ?: ""), 12f, true, 0x99FFFFFF.toInt()).apply { gravity = Gravity.CENTER },
+                lp(w = M, t = 10))
         }
+        page(col, foot)
         awardRow.entrance(260L, 24f)
     }
 
@@ -900,9 +1403,10 @@ class MatchPlayActivity : FxActivity() {
             background = rounded(if (neutral) 0x33FFFFFF else if (isRight) rightC else leftC, 18,
                 if (neutral) 1 else 0, 0x66FFFFFF)
             setPadding(dp(12), dp(13), dp(12), dp(13)); elevation = dpf(if (neutral) 0 else 6) }
-        b.addView(tv(label, 15f, true, Color.WHITE))
+        b.addView(tv(label, if (label.length > 20) 13f else 15f, true, Color.WHITE).apply {
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
         b.setOnClickListener {
-            if (!neutral) score(isRight, pts, item?.q ?: label, item?.section ?: secLabel)
+            if (!neutral) score(isRight, pts, item?.q ?: label, item?.section ?: secLabel, item)
             onDone()
         }
         b.pressScale()
@@ -915,14 +1419,12 @@ class MatchPlayActivity : FxActivity() {
         /* مرحلة الاستعداد: دايرة 60 الكبيرة */
         val big = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
         val rt = RingTimer(this, 150).apply { idle(s.seconds) }
-        big.addView(rt, lp(w = dp(150), h = dp(150)))
+        big.addView(rt, lp(w = dp(150), h = dp(150)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         big.addView(tv("ثانية", 18f, true, goldL), lp(t = 2))
-        big.addView(tv("سؤال من كل مادة • الأسئلة هتنزل تحت بعض بسرعة", 13f, false, 0xFFF7EFDC.toInt()),
-            lp(t = 8))
-        big.addView(btn("ابدأ العدّاد ‹", bg = gold, fg = navyDeep, r = 99) {
-            startPress(s)
-        }, lp(w = dp(220), t = 16))
-        content.addView(big, lp(w = M))
+        big.addView(tv("سؤال من كل مادة • الأسئلة هتنزل تحت بعض بسرعة", 13f, false, 0xFFF7EFDC.toInt())
+            .apply { gravity = Gravity.CENTER }, lp(w = M, t = 8))
+        page(big, btn("ابدأ العدّاد ‹", bg = gold, fg = navyDeep, r = 99) { startPress(s) },
+            lp(w = dp(220)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         root.background = vgrad(NAVY_T.top, NAVY_T.bottom); frame.setMode(false)
         rt.pop()
     }
@@ -1050,7 +1552,11 @@ class MatchPlayActivity : FxActivity() {
     /* ---------- 🎡 عجلة الحظ ---------- */
     private fun showWheelPick() {
         content.gravity = Gravity.CENTER_VERTICAL
-        content.addView(tv("عجلة الحظ", 28f, true, goldL).apply { gravity = Gravity.CENTER }, lp(w = M))
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
+        col.addView(tv("عجلة الحظ", 26f, true, goldL).apply { gravity = Gravity.CENTER }, lp(w = M))
 
         val subs = Store.wheelSubjects()
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -1069,13 +1575,13 @@ class MatchPlayActivity : FxActivity() {
         ringV.pulse()
         row.addView(hub, lp(w = dp(140), h = dp(140), l = 10, r = 10))
         row.addView(colL, lp(w = 0, weight = 1f))
-        content.addView(row, lp(w = M, t = 8))
+        col.addView(row, lp(w = M, t = 8))
 
         val doneN = usedWheel.size
-        content.addView(tv("اختار المجال لتبدأ • اتلعب: " + doneN, 12f, false, 0xFFF7EFDC.toInt())
+        col.addView(tv("اختار المجال لتبدأ • اتلعب: " + doneN, 12f, false, 0xFFF7EFDC.toInt())
             .apply { gravity = Gravity.CENTER }, lp(w = M, t = 4))
-        content.addView(chipBtn("إنهاء فقرة العجلة ‹", bg = gold, fg = navyDeep) { show(finalIdx) },
-            lp(w = W, t = 6).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        page(col, chipBtn("إنهاء فقرة العجلة ‹", bg = gold, fg = navyDeep) { next() },
+            lp(w = W).apply { gravity = Gravity.CENTER_HORIZONTAL })
     }
 
     private fun wheelSubRow(subject: String): View {
@@ -1100,14 +1606,20 @@ class MatchPlayActivity : FxActivity() {
 
     private fun showWheelNum(s: SWheelNum) {
         content.gravity = Gravity.CENTER
-        val qs = wheelQs(s.subject)
-        content.addView(iconCircle(Ico.forSubject(s.subject), 92, goldL, 0xFF1B2C50.toInt(), gold, 3),
-            lp(w = dp(92), h = dp(92)).apply { gravity = Gravity.CENTER_HORIZONTAL })
-        content.addView(tv(s.subject, 34f, true, Color.WHITE).apply { gravity = Gravity.CENTER }, lp(w = M, t = 6))
-        content.addView(tv("اختار رقم السؤال", 13f, false, 0xFFF7EFDC.toInt()).apply { gravity = Gravity.CENTER },
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
+        col.addView(iconCircle(Ico.forSubject(s.subject), 80, goldL, 0xFF1B2C50.toInt(), gold, 3),
+            lp(w = dp(80), h = dp(80)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        col.addView(tv(s.subject, if (s.subject.length > 14) 26f else 32f, true, Color.WHITE)
+            .apply { gravity = Gravity.CENTER; maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END }, lp(w = M, t = 4))
+        col.addView(tv("اختار رقم السؤال", 13f, false, 0xFFF7EFDC.toInt()).apply { gravity = Gravity.CENTER },
             lp(w = M, t = 2))
 
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        val qs = wheelQs(s.subject)
         qs.take(4).forEachIndexed { i, _ ->
             val used = usedWheel.contains(s.subject + "|" + i)
             val b = PTextView(this).apply {
@@ -1118,12 +1630,12 @@ class MatchPlayActivity : FxActivity() {
                 b.pressScale()
                 b.setOnClickListener { renderDynamic(SWheelQA(qs[i], s.subject, i + 1, qs.size, wheelTimer)) }
             }
-            row.addView(b, lp(w = dp(78), h = dp(64), l = 8, r = 8))
+            row.addView(b, lp(w = 0, h = dp(64), weight = 1f, l = 6, r = 6))
             b.pop(60L * i)
         }
-        content.addView(row, lp(w = M, t = 14))
-        content.addView(chipBtn("‹ العودة للعجلة", bg = 0x33FFFFFF, fg = Color.WHITE) { renderDynamic(SWheelPick()) },
-            lp(w = W, t = 14).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        col.addView(row, lp(w = M, t = 10))
+        page(col, chipBtn("‹ العودة للعجلة", bg = 0x33FFFFFF, fg = Color.WHITE) { renderDynamic(SWheelPick()) },
+            lp(w = dp(240)).apply { gravity = Gravity.CENTER_HORIZONTAL })
     }
 
     private fun showWheelQA(s: SWheelQA) {
@@ -1235,30 +1747,41 @@ class MatchPlayActivity : FxActivity() {
     /* ---------- مكافأة ---------- */
     private fun showBonus(s: SBonus) {
         content.gravity = Gravity.CENTER
-        content.addView(iconCircle("flag", 80, goldL, 0xFF1B2C50.toInt(), gold, 3),
-            lp(w = dp(80), h = dp(80)).apply { gravity = Gravity.CENTER_HORIZONTAL })
-        content.addView(tv("مكافأة الفقرة", 28f, true, goldL).apply { gravity = Gravity.CENTER }, lp(w = M, t = 6))
-        content.addView(tv(s.sub, 13f, false, 0xFFF7EFDC.toInt()).apply { gravity = Gravity.CENTER }, lp(w = M, t = 2))
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
+        col.addView(iconCircle("flag", 68, goldL, 0xFF1B2C50.toInt(), gold, 3),
+            lp(w = dp(68), h = dp(68)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        col.addView(tv("مكافأة الفقرة", 26f, true, goldL).apply { gravity = Gravity.CENTER }, lp(w = M, t = 4))
+        col.addView(tv(s.sub, 13f, false, 0xFFF7EFDC.toInt()).apply { gravity = Gravity.CENTER },
+            lp(w = M, t = 2))
+        val foot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         r.addView(award("🔴 " + Store.rightTeam + " +10", true, 10, secLabel = "مكافأة الفقرة") { next() }, lp(w = 0, weight = 1f, r = 6))
         r.addView(award("🔵 " + Store.leftTeam + " +10", false, 10, secLabel = "مكافأة الفقرة") { next() }, lp(w = 0, weight = 1f, l = 6))
-        content.addView(r, lp(w = M, t = 16))
-        content.addView(chipBtn("تخطي المكافأة ‹", bg = 0x33FFFFFF, fg = Color.WHITE) { next() },
-            lp(w = W, t = 8).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        foot.addView(r, lp(w = M))
+        foot.addView(chipBtn("تخطي المكافأة ‹", bg = 0x33FFFFFF, fg = Color.WHITE) { next() },
+            lp(w = M, t = 6).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        page(col, foot)
     }
 
     /* ---------- لوحة النتيجة ---------- */
     private fun showScore(s: SScore) {
         content.gravity = Gravity.CENTER
-        content.addView(ico("trophy", goldL, 1.8f), lp(w = dp(46), h = dp(46)).apply { gravity = Gravity.CENTER_HORIZONTAL })
-        content.addView(tv("لوحة النتيجة", 28f, true, Color.WHITE).apply { gravity = Gravity.CENTER }, lp(w = M, t = 2))
-        content.addView(tv(s.sub, 12.5f, false, goldL).apply { gravity = Gravity.CENTER }, lp(w = M))
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
+        col.addView(ico("trophy", goldL, 1.8f), lp(w = dp(44), h = dp(44)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        col.addView(tv("لوحة النتيجة", 26f, true, Color.WHITE).apply { gravity = Gravity.CENTER }, lp(w = M, t = 2))
+        col.addView(tv(s.sub, 12.5f, false, goldL).apply { gravity = Gravity.CENTER }, lp(w = M))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row.addView(teamCard(Store.rightTeam, Store.rightScore, Store.rightScore >= Store.leftScore, rightC), lp(w = 0, weight = 1f, r = 8))
         row.addView(teamCard(Store.leftTeam, Store.leftScore, Store.leftScore >= Store.rightScore, leftC), lp(w = 0, weight = 1f, l = 8))
-        content.addView(row, lp(w = M, t = 12))
-        content.addView(btn("متابعة ‹", bg = gold, fg = navyDeep, r = 99) { next() },
-            lp(w = dp(200), t = 14).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        col.addView(row, lp(w = M, t = 10))
+        page(col, btn("متابعة ‹", bg = gold, fg = navyDeep, r = 99) { next() },
+            lp(w = dp(210)).apply { gravity = Gravity.CENTER_HORIZONTAL })
     }
 
     private fun countUp(tv: TextView, to: Int) {
@@ -1277,8 +1800,10 @@ class MatchPlayActivity : FxActivity() {
                 cornerRadius = dpf(26)
                 setStroke(dp(if (winning) 3 else 2), if (winning) goldL else 0x88FFFFFF.toInt()) }
             elevation = dpf(12); setPadding(dp(14), dp(16), dp(14), dp(16)) }
-        c.addView(tv((if (winning) "👑 " else "") + name, 22f, true, if (winning) goldL else Color.WHITE)
-            .apply { gravity = Gravity.CENTER }, lp(w = M))
+        c.addView(tv((if (winning) "👑 " else "") + name, if (name.length > 16) 17f else 22f, true,
+            if (winning) goldL else Color.WHITE)
+            .apply { gravity = Gravity.CENTER; maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END }, lp(w = M))
         c.addView(View(this).apply { background = rounded(0x66E7C568, 99) },
             lp(w = dp(70), h = dp(2), t = 6, b = 2).apply { gravity = Gravity.CENTER_HORIZONTAL })
         val num = tv("0", 68f, true, Color.WHITE).apply { gravity = Gravity.CENTER }
@@ -1294,10 +1819,14 @@ class MatchPlayActivity : FxActivity() {
         content.gravity = Gravity.CENTER
         confetti = ConfettiView(this).also { root.addView(it, FrameLayout.LayoutParams(M, M)) }
         Sfx.fanfare(); later(900) { Sfx.applause() }
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
         val trophy = ico("trophy", goldL, 1.6f)
-        content.addView(trophy, lp(w = dp(60), h = dp(60)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        col.addView(trophy, lp(w = dp(52), h = dp(52)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         trophy.pulse()
-        content.addView(tv("النتيجة النهائية", 30f, true, Color.WHITE).apply { gravity = Gravity.CENTER }, lp(w = M, t = 2))
+        col.addView(tv("النتيجة النهائية", 28f, true, Color.WHITE).apply { gravity = Gravity.CENTER }, lp(w = M, t = 2))
         val winner = when {
             Store.rightScore > Store.leftScore -> Store.rightTeam
             Store.leftScore > Store.rightScore -> Store.leftTeam
@@ -1312,30 +1841,45 @@ class MatchPlayActivity : FxActivity() {
             MatchLog.finalScore(this, match.id,
                 Store.rightTeam, Store.leftTeam, Store.rightScore, Store.leftScore)
         }
-        if (training) content.addView(tv("ماتش تدريبي — النتيجة ماتسجلتش في السجل الرسمي", 12.5f, true, goldL)
-            .apply { gravity = Gravity.CENTER }, lp(w = M))
-        content.addView(tv(if (winner.isNotEmpty()) "مبروك للفريق الفائز" else "تعادل جميل", 13f, false, goldL)
-            .apply { gravity = Gravity.CENTER }, lp(w = M))
+        if (training) col.addView(tv("🧪 ماتش تدريبي — النتيجة ماتسجلتش في السجل الرسمي", 12f, true, goldL)
+            .apply { gravity = Gravity.CENTER }, lp(w = M, t = 2))
+        val winLine = if (winner.isNotEmpty()) "مبروك للفريق الفائز" else "تعادل جميل"
+        val cheerLine = if (winner.isNotEmpty())
+            "شغل رائع من الفريقين — ربنا يبارك في خدمتكم"
+        else "روح رياضية تشرّف الفريقين — ربنا يبارك فيكم"
+        col.addView(tv(winLine, 16.5f, true, goldL).apply {
+            gravity = Gravity.CENTER
+            background = rounded(0x22C9A227, 99)
+            setPadding(dp(18), dp(5), dp(18), dp(5))
+        }, lp(w = M, t = 4))
+        col.addView(tv(cheerLine, 12f, false, 0xE6F7EFDC.toInt()).apply {
+            gravity = Gravity.CENTER; maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, lp(w = M, t = 4))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row.addView(teamCard(Store.rightTeam, Store.rightScore, Store.rightScore >= Store.leftScore, rightC), lp(w = 0, weight = 1f, r = 8))
         row.addView(teamCard(Store.leftTeam, Store.leftScore, Store.leftScore >= Store.rightScore, leftC), lp(w = 0, weight = 1f, l = 8))
-        content.addView(row, lp(w = M, t = 10))
+        col.addView(row, lp(w = M, t = 8))
         if (winner.isNotEmpty()) {
-            val w = tv("الفائز: " + winner, 22f, true, goldL).apply { gravity = Gravity.CENTER }
-            content.addView(w, lp(w = M, t = 8)); w.pop(500L)
+            val w = tv("الفائز: " + winner, if (winner.length > 18) 18f else 22f, true, goldL)
+                .apply { gravity = Gravity.CENTER; maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END }
+            col.addView(w, lp(w = M, t = 8)); w.pop(500L)
         }
         val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         btnRow.addView(btn("إعادة الماتش", bg = gold, fg = navyDeep, r = 99) {
             Store.resetScore(); shownR = 0; shownL = 0; resultRecorded = false
-            MatchLog.reset(this, match.id, match.name, Store.rightTeam, Store.leftTeam)
-            buildSlides(); show(0) }, lp(w = dp(190), r = 8))
+            speedStarterRight = null
+            lastAward = null; undoWrap?.visibility = View.INVISIBLE
+            if (!training) MatchLog.reset(this, match.id, match.name, Store.rightTeam, Store.leftTeam)
+            buildSlides(); show(0) }, lp(w = dp(180), r = 8))
         btnRow.addView(chipBtn("سجل الماتش", bg = 0x33FFFFFF, fg = Color.WHITE) {
             startActivity(Intent(this, MatchHistoryActivity::class.java)) }, lp(r = 8))
         btnRow.addView(chipBtn("خروج", bg = 0x33FFFFFF, fg = Color.WHITE) {
             choiceDialog("إنهاء العرض", "هل تريد إنهاء العرض والخروج من الماتش؟ لن تُسجَّل النتيجة قبل نهاية الماتش.",
                 listOf(ChoiceBtn("إنهاء والخروج", 0xFFB03A2E.toInt(), Color.WHITE) { finish() }), "متابعة العرض")
         })
-        content.addView(btnRow, lp(w = M, t = 10))
+        page(col, btnRow)
     }
 
     /* ================= عناصر مرسومة ================= */
@@ -1350,9 +1894,12 @@ class MatchPlayActivity : FxActivity() {
         private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0x33FFFFFF }
         private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; color = gold }
+        private val pulse = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE; textAlign = Paint.Align.CENTER
-            typeface = Typeface.create(appFont(), Typeface.BOLD) }
+            typeface = appFontBold() }
+
+        init { setLayerType(View.LAYER_TYPE_SOFTWARE, null) }
 
         fun idle(seconds: Int) { total = seconds; secs = seconds; frac = 1f; invalidate() }
 
@@ -1367,7 +1914,16 @@ class MatchPlayActivity : FxActivity() {
                     val s = Math.ceil((frac * total).toDouble()).toInt()
                     if (s != secs) {
                         secs = s
-                        if (s in 1..3) { beep(false); pulseOnce() } else if (s == 5 || s == 4) Sfx.heartbeat()
+                        /* 🔊 تكات آخر ١٠ ثواني — وبالضغط في آخر ٣ ثواني */
+                        if (s in 1..10) {
+                            if (s <= 3) { beep(false); pulseOnce() }
+                            else {
+                                val prev = Sfx.fxGain
+                                Sfx.fxGain = Store.timerVol
+                                Sfx.tick()
+                                Sfx.fxGain = prev
+                            }
+                        }
                     }
                     invalidate()
                 }
@@ -1399,10 +1955,19 @@ class MatchPlayActivity : FxActivity() {
             c.drawCircle(width / 2f, height / 2f, s / 2f - 1f, disk)
             val r = RectF((width - s) / 2f + pad, (height - s) / 2f + pad, (width + s) / 2f - pad, (height + s) / 2f - pad)
             c.drawArc(r, 0f, 360f, false, track)
-            arc.color = if (secs in 1..3) 0xFFE5533D.toInt() else gold
+            val urgent = secs in 1..3
+            val warn = secs in 1..10
+            arc.color = if (urgent) 0xFFE5533D.toInt() else gold
+            /* ✨ هالة ناعمة حوالين القوس + نبضة في آخر ١٠ ثواني (حمراء في آخر ٣) */
+            arc.setShadowLayer(s * 0.11f, 0f, 0f, (arc.color and 0x00FFFFFF) or 0x88000000.toInt())
+            if (warn) {
+                pulse.strokeWidth = s * 0.030f
+                pulse.color = if (urgent) 0x66FF6B5A else 0x44E7C568
+                c.drawCircle(width / 2f, height / 2f, s / 2f + dpf(3) * (1f - frac), pulse)
+            }
             c.drawArc(r, -90f, 360f * frac, false, arc)
-            txt.textSize = s * 0.42f
-            txt.color = if (secs in 1..3) 0xFFFFB3A6.toInt() else Color.WHITE
+            txt.textSize = s * 0.44f
+            txt.color = if (urgent) 0xFFFFB3A6.toInt() else Color.WHITE
             c.drawText(secs.toString(), width / 2f, height / 2f + txt.textSize * 0.35f, txt)
         }
     }
@@ -1503,7 +2068,7 @@ class MatchPlayActivity : FxActivity() {
             val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = if (cream) 0x881B3564.toInt() else 0x88E7C568.toInt(); textSize = dp(9).toFloat()
                 textAlign = Paint.Align.CENTER; typeface = appFont() }
-            c.drawText("مسابقة عباقرة الكنيسة • الموسم الرابع", w / 2f, h - m - dp(2).toFloat(), tp)
+            c.drawText(Store.settings.compName, w / 2f, h - m - dp(2).toFloat(), tp)
         }
     }
 

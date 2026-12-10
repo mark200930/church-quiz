@@ -79,6 +79,8 @@ object SyncPackage {
         val bind = JSONObject()
         st.servantSubject.forEach { (k, v) -> bind.put(k, v) }
         val settings = JSONObject().put("compName", st.compName)
+            .put("season", st.seasonName)
+            .put("coverNote", st.coverNote)
             .put("subjects", JSONArray(st.subjects)).put("servants", JSONArray(st.servants))
             .put("sbind", bind)
         val root = JSONObject().put("mqs", 1).put("kind", "config").put("at", System.currentTimeMillis())
@@ -195,6 +197,8 @@ object SyncPackage {
         if (newStages.isEmpty() || newSections.isEmpty()) return Result(false, "الملف لا يحتوي مراحل أو فقرات")
         val st = Store.settings
         st.compName = s.optString("compName", st.compName)
+        st.seasonName = s.optString("season", st.seasonName)
+        st.coverNote = s.optString("coverNote", st.coverNote)
         val subs = jarr(s.optJSONArray("subjects")); if (subs.isNotEmpty()) { st.subjects.clear(); st.subjects.addAll(subs) }
         val svs = jarr(s.optJSONArray("servants")); if (svs.isNotEmpty()) { st.servants.clear(); st.servants.addAll(svs) }
         val sb = s.optJSONObject("sbind")

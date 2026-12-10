@@ -57,6 +57,8 @@ class QuestionEditorActivity : FxActivity() {
     private lateinit var cancelEdit: TextView
     private lateinit var listHold: LinearLayout
     private lateinit var listTitle: TextView
+    private lateinit var peersHold: LinearLayout
+    private lateinit var peersTitle: TextView
     private lateinit var rootScroll: ScrollView
     private lateinit var quotaLine: TextView
     private lateinit var previewHold: LinearLayout
@@ -173,15 +175,27 @@ class QuestionEditorActivity : FxActivity() {
         listCard.addView(listHold)
         content.addView(listCard, lp(b = 10))
 
+        /* ── 🔒 أسئلة الزملاء: القسم يفضل مفتوح والمحتوى مخفي ── */
+        if (!Store.isBossSession()) {
+            val peersCard = card()
+            peersTitle = tv("", 14.5f, true, C.NAVY)
+            peersCard.addView(peersTitle, lp(b = 3))
+            peersCard.addView(tv("القسم مفتوح لك عادي — أسئلة زملائك بتظهر مخفية، وتشوف صاحبها وحالة اعتمادها بس.",
+                11f, false, C.GREY), lp(b = 2))
+            peersHold = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            peersCard.addView(peersHold)
+            content.addView(peersCard, lp(b = 10))
+        }
+
         rootScroll.addView(content)
         setContentView(rootScroll)
         rootScroll.applySystemBarsPadding()
         head.entrance(40L); form.entrance(120L)
         ready = true
-        rebuildChips(); rebuildTypes(); rebuildForm(); rebuildList()
+        rebuildChips(); rebuildTypes(); rebuildForm(); rebuildList(); rebuildPeers()
     }
 
-    override fun onResume() { super.onResume(); if (ready) { rebuildChips(); rebuildList() } }
+    override fun onResume() { super.onResume(); if (ready) { rebuildChips(); rebuildList(); rebuildPeers() } }
 
     /* الفقرات المسموحة: الخادم = فقرات مادته من غير فقرات الأدمن — الأدمن = كل فقرات المادة */
     private fun secs() = if (Store.isBossSession())
@@ -209,7 +223,7 @@ class QuestionEditorActivity : FxActivity() {
                     secQt = s.qtype
                     qtype = when (secQt) { "fill" -> "fill"; "img" -> "img"; else -> "mc" }
                     clearForm()
-                    rebuildChips(); rebuildTypes(); rebuildForm(); rebuildList()
+                    rebuildChips(); rebuildTypes(); rebuildForm(); rebuildList(); rebuildPeers()
                 }
             }, lp(r = 6))
         }
@@ -481,19 +495,19 @@ class QuestionEditorActivity : FxActivity() {
             q.answer = answer
             q.image = if (qtype == "img") imgPath else q.image   /* الصورة مش بتتمسح بالغلط */
             if (backToReview) q.status = "new"
-            toast(if (backToReview) "تم التعديل وعاد السؤال للمراجعة" else "تم التعديل")
+            toast(if (backToReview) "تسلم إيدك 🌿 — تم التعديل وعاد السؤال للمراجعة" else "تسلم إيدك 🌿 — تم التعديل")
         } else {
             val q = Question(subj, mtch.stageId, matchId, sec.id, sec.name, qt, text,
                 opts, if (qt == "fill") -1 else correctIdx, answer,
                 status = "new", image = if (qtype == "img") imgPath else "", qid = uid())
             entry.questions.add(q)
-            toast("تم حفظ السؤال وسيدخل المراجعة")
+            toast("تسلم إيدك 🌿 — تم حفظ السؤال وسيدخل المراجعة")
         }
         Store.save()
         Sfx.correct()
         editing = null
         justSaved = true
-        clearForm(); rebuildForm(); rebuildChips(); rebuildList()
+        clearForm(); rebuildForm(); rebuildChips(); rebuildList(); rebuildPeers()
         justSaved = false
     }
 
@@ -541,7 +555,7 @@ class QuestionEditorActivity : FxActivity() {
             en?.questions?.indexOfFirst { it === q }?.takeIf { it >= 0 }?.let { en.questions.removeAt(it) }
             Store.save(); Sfx.wrong(); toast("تم الحذف")
             if (editing === q) { editing = null; clearForm(); rebuildForm() }
-            rebuildChips(); rebuildList(); paintQuota(); celebratedSec = ""; d.dismiss()
+            rebuildChips(); rebuildList(); rebuildPeers(); paintQuota(); celebratedSec = ""; d.dismiss()
         }, LinearLayout.LayoutParams(0, W, 1f).apply { setMargins(0, 0, dp(5), 0) })
         row.addView(btn("إلغاء", bg = C.SELBG, fg = C.NAVY, r = 12) { d.dismiss() },
             LinearLayout.LayoutParams(0, W, 1f).apply { setMargins(dp(5), 0, 0, 0) })
@@ -591,6 +605,32 @@ class QuestionEditorActivity : FxActivity() {
             btns.addView(chipBtn("🗑 حذف", bg = C.SELBG, fg = C.RED) { confirmDelete(q) }, lp(l = 6))
             c.addView(btns, LinearLayout.LayoutParams(M, W).apply { setMargins(0, dp(9), 0, 0) })
             listHold.addView(c, LinearLayout.LayoutParams(M, W).apply { topMargin = dp(8) })
+        }
+    }
+
+    /* ── 🔒 أسئلة الزملاء في نفس الفقرة — تظهر متبلورة بالكامل ── */
+    private fun rebuildPeers() {
+        if (!::peersHold.isInitialized) return
+        peersHold.removeAllViews()
+        val sec = Store.sections.find { it.id == secId }
+        val peers = Store.entries
+            .filter { it.subject == subj && it.name.trim() != Session.name.trim() }
+            .flatMap { e ->
+                e.questions
+                    .filter { it.matchId == matchId && it.sectionId == secId && it.cat == subj }
+                    .sortedBy { it.status != "new" }
+                    .map { e.name.trim() to it }
+            }
+        peersTitle.text = "🔒 أسئلة زملائك في «${sec?.name ?: ""}» (${peers.size})"
+        if (peers.isEmpty()) {
+            peersHold.addView(tv("مفيش أسئلة من زملاء تانيين في الفقرة دي لسه — القسم مفتوح لك عادي ✍️",
+                12.5f, false, C.GREY))
+            return
+        }
+        peers.forEachIndexed { i, (name, q) ->
+            val card = quizBlurredCard(name, q.status, (name + "|" + q.qid + "|" + i).hashCode())
+            peersHold.addView(card, LinearLayout.LayoutParams(M, W).apply { topMargin = dp(8) })
+            card.entrance((60L * i).coerceAtMost(240L), 18f)
         }
     }
 

@@ -473,7 +473,8 @@ class SubjectActivity : FxActivity() {
         list.forEachIndexed { i, s ->
             val my = myCount(s.id); val need = needOf(s)
             val writers = writersOf(matchId, s.id, subj, Session.name)
-            val card = sectionCardView(s, my, need, boss && s.adminOnly, writers) {
+            val card = sectionCardView(s, my, need, boss && s.adminOnly, writers,
+                peerStatusOf(matchId, s.id, subj, Session.name)) {
                 Sfx.go()
                 startActivity(Intent(this, QuestionEditorActivity::class.java)
                     .putExtra("matchId", matchId).putExtra("subject", subj)

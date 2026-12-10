@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0F2040">
+<title>تسجيل فرق المسابقة</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:22px 14px 40px;background:linear-gradient(180deg,#0F2040,#1B3564 55%,#0F2040);min-height:100vh;font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:#F7EFDC}
+.wrap{max-width:520px;margin:0 auto}
+.hero{text-align:center;margin:8px 0 20px}
+.badge{width:64px;height:64px;line-height:60px;margin:0 auto 12px;border:2px solid #C9A227;border-radius:50%;font-size:30px;color:#E7C568;background:rgba(201,162,39,.12)}
+h1{font-size:22px;margin:0 0 6px;color:#fff}
+.muted{color:#C8D2E8;font-size:14px;line-height:1.6;margin:4px 0}
+form{background:rgba(255,255,255,.06);border:1px solid rgba(201,162,39,.45);border-radius:22px;padding:18px 16px}
+label{display:block;font-size:13px;font-weight:700;color:#E7C568;margin:14px 0 6px}
+label:first-child{margin-top:0}
+input,select{width:100%;padding:13px 14px;border-radius:13px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.10);color:#fff;font-size:16px;font-family:inherit;outline:none}
+input::placeholder{color:rgba(255,255,255,.45)}
+select option{color:#1D2536;background:#fff}
+input[type=file]{padding:10px;font-size:14px}
+.hidden{display:none}
+#prev{display:none;width:96px;height:96px;object-fit:cover;border-radius:50%;border:2px solid #C9A227;margin:10px auto 0}
+button{display:block;width:100%;margin-top:22px;padding:15px;border:0;border-radius:16px;background:linear-gradient(180deg,#F6DC8B,#D9B23A 55%,#BE971F);color:#0F2040;font-size:18px;font-weight:800;font-family:inherit;cursor:pointer}
+button[disabled]{opacity:.6}
+.msg{border-radius:14px;padding:12px;margin-top:14px;font-size:14px;line-height:1.7;display:none}
+.ok{background:rgba(46,139,87,.25);border:1px solid #2E8B57;display:block}
+.err{background:rgba(176,58,46,.25);border:1px solid #B03A2E;display:block}
+.hp{position:absolute;left:-9999px;opacity:0;height:0;width:0}
+</style>
+</head>
+<body><div class="wrap">
+<div class="hero"><div class="badge">✝</div><h1>تسجيل فرق المسابقة</h1>
+<p class="muted">سجّل بياناتك عشان فريقك يشارك في المسابقة</p></div>
+<form id="f" autocomplete="off">
+<label>الاسم الثلاثي *</label>
+<input id="name" required minlength="3" maxlength="60" placeholder="مثال: مينا سمير فايز">
+
+<label>رقم التليفون للتواصل (فون أو واتساب) *</label>
+<input id="phone" required type="tel" inputmode="numeric" maxlength="20" placeholder="01xxxxxxxxx">
+
+<label>صلة رقم التليفون *</label>
+<select id="relation"><option>خاص بي</option><option>الأب</option><option>الأم</option><option>أحد الأقارب</option></select>
+
+<label>المرحلة العمرية *</label>
+<select id="stage" required>
+  <option value="">— اختار المرحلة —</option>
+  <option>ابتدائي</option><option>إعدادي</option><option>ثانوي</option><option>جامعة وخريجين</option>
+</select>
+
+<div id="teamBox" class="hidden">
+  <label>اسم الفريق *</label>
+  <select id="team"></select>
+  <input id="teamNew" class="hidden" maxlength="60" placeholder="اكتب اسم الفريق الجديد" style="margin-top:8px">
+  <div id="teamHint" style="display:none;font-size:12.5px;line-height:1.7;color:#E7C568;background:rgba(201,162,39,.12);border:1px solid rgba(201,162,39,.45);border-radius:12px;padding:8px 10px;margin-top:8px">
+    مش قادرين نجيب قايمة الفرق دلوقتي — اختار «إضافة فريق جديد» واكتب اسم فريقك عادي.
+  </div>
+
+  <div id="leaderBox">
+    <label>ليدر الفريق *</label>
+    <select id="leader"></select>
+    <input id="leaderNew" class="hidden" maxlength="60" placeholder="اكتب اسم الليدر" style="margin-top:8px">
+  </div>
+</div>
+
+<label>صورة خاصة بيك *</label>
+<input id="photo" type="file" accept="image/*">
+<img id="prev" alt="">
+
+<input class="hp" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+<button id="go" type="submit">✅ تسجيل</button>
+<div id="m" class="msg"></div>
+</form></div>
+<script>
+/* ⚙️ نفس القيم الموجودة في Cloud.kt */
+var SUPABASE_URL = "https://whatkhhednoyndjwzlil.supabase.co";
+var SUPABASE_KEY = "sb_publishable_a2qVjwDMUQGQoaSpjAa4RQ_AyrN9UA7";
+var NEW = "__new__";
+
+function $(i){ return document.getElementById(i); }
+function show(t, ok){ var m=$("m"); m.className = "msg " + (ok ? "ok" : "err"); m.textContent = t; }
+function hdr(){ return {"Content-Type":"application/json","apikey":SUPABASE_KEY}; }
+function opt(v, t){ var o=document.createElement("option"); o.value=v; o.textContent=t||v; return o; }
+
+var teams = [];      /* [{age_stage, team, leader}] */
+var photoData = "";
+
+/* تحميل المراحل الحقيقية من إعداد المسابقة (لو متاحة) — وإلا نستخدم القايمة الثابتة */
+function loadStages(){
+  return fetch(SUPABASE_URL + "/rest/v1/mqs_sync?id=eq.config&select=payload", {headers:hdr()})
+    .then(function(r){ return r.ok ? r.json() : []; })
+    .then(function(a){
+      var p = (a && a[0] && a[0].payload) ? JSON.parse(a[0].payload) : null;
+      var list = ((p && p.stages) || []).map(function(s){ return s && s.name ? String(s.name).trim() : ""; })
+        .filter(function(n){ return n && n.indexOf("نهائي") < 0; });
+      if (!list.length) return;
+      var sel = $("stage"), cur = sel.value;
+      sel.innerHTML = "";
+      sel.appendChild(opt("", "— اختار المرحلة —"));
+      list.forEach(function(n){ sel.appendChild(opt(n)); });
+      if (cur) sel.value = cur;
+    })
+    .catch(function(){});
+}
+
+/* تحميل الفرق الموجودة من قبل */
+function loadTeams(){
+  return fetch(SUPABASE_URL + "/rest/v1/rpc/mqs_teams", {method:"POST", headers:hdr(), body:"{}"})
+    .then(function(r){ return r.ok ? r.json() : []; })
+    .then(function(a){ teams = Array.isArray(a) ? a : []; })
+    .catch(function(){ teams = []; });
+}
+var teamsReady = Promise.all([loadStages(), loadTeams()]);
+
+function fillTeams(){
+  var st = $("stage").value, box = $("teamBox"), sel = $("team");
+  sel.innerHTML = "";
+  if (!st) { box.className = "hidden"; return; }
+  box.className = "";
+  var names = [];
+  teams.forEach(function(t){ if (t.age_stage === st && t.team && names.indexOf(t.team) < 0) names.push(t.team); });
+  var hint = $("teamHint");
+  if (hint) hint.style.display = teams.length ? "none" : "block";
+  if (names.length) sel.appendChild(opt("", "— اختار فريقك —"));
+  names.forEach(function(n){ sel.appendChild(opt(n)); });
+  sel.appendChild(opt(NEW, "➕ إضافة فريق جديد"));
+  if (!names.length) sel.value = NEW;
+  fillLeaders();
+}
+
+function fillLeaders(){
+  var st = $("stage").value, tm = $("team").value, sel = $("leader");
+  sel.innerHTML = "";
+  var isNew = (tm === NEW);
+  $("teamNew").className = isNew ? "" : "hidden";
+  if (isNew || !tm) {
+    /* فريق جديد (أو لسه ماختارش) → الليدر بيتكتب */
+    $("leaderBox").className = isNew ? "" : "hidden";
+    sel.appendChild(opt(NEW, "➕ إضافة ليدر جديد"));
+    sel.value = NEW;
+  } else {
+    $("leaderBox").className = "";
+    var ls = [];
+    teams.forEach(function(t){ if (t.age_stage === st && t.team === tm && t.leader && ls.indexOf(t.leader) < 0) ls.push(t.leader); });
+    if (ls.length) sel.appendChild(opt("", "— اختار الليدر —"));
+    ls.forEach(function(n){ sel.appendChild(opt(n)); });
+    sel.appendChild(opt(NEW, "➕ إضافة ليدر جديد"));
+    if (!ls.length) sel.value = NEW;
+  }
+  $("leaderNew").className = (sel.value === NEW) ? "" : "hidden";
+}
+
+$("stage").addEventListener("change", function(){ teamsReady.then(fillTeams); });
+$("team").addEventListener("change", fillLeaders);
+$("leader").addEventListener("change", function(){ $("leaderNew").className = ($("leader").value === NEW) ? "" : "hidden"; });
+
+/* الصورة: تصغير في الموبايل قبل الإرسال (حوالي 20-40 كيلوبايت) */
+$("photo").addEventListener("change", function(){
+  var f = this.files && this.files[0]; photoData = ""; $("prev").style.display = "none";
+  if (!f) return;
+  var rd = new FileReader();
+  rd.onload = function(){
+    var img = new Image();
+    img.onload = function(){
+      var max = 320, w = img.width, h = img.height, s = Math.min(1, max / Math.max(w, h));
+      var c = document.createElement("canvas"); c.width = Math.round(w*s); c.height = Math.round(h*s);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      photoData = c.toDataURL("image/jpeg", 0.72);
+      $("prev").src = photoData; $("prev").style.display = "block";
+    };
+    img.onerror = function(){ show("مش قادر أقرا الصورة — جرّب صورة تانية", false); };
+    img.src = rd.result;
+  };
+  rd.readAsDataURL(f);
+});
+
+$("f").addEventListener("submit", function(e){
+  e.preventDefault();
+  if ($("website").value) { show("تم التسجيل ✅", true); return; }       /* روبوت */
+  var team = $("team").value === NEW ? $("teamNew").value.trim() : $("team").value;
+  var leader = $("leader").value === NEW ? $("leaderNew").value.trim() : $("leader").value;
+  var b = {
+    name: $("name").value.trim(), phone: $("phone").value.trim(), relation: $("relation").value,
+    age_stage: $("stage").value, team: team, leader: leader, photo: photoData
+  };
+  if (b.name.length < 3) return show("اكتب الاسم ثلاثي", false);
+  if (b.phone.replace(/\D/g,"").length < 8) return show("رقم التليفون لازم 8 أرقام على الأقل", false);
+  if (!b.age_stage) return show("اختار المرحلة العمرية", false);
+  if (!b.team) return show("اختار أو اكتب اسم الفريق", false);
+  if (!b.leader) return show("اختار أو اكتب اسم الليدر", false);
+  if (!b.photo) return show("ضيف صورة خاصة بيك", false);
+  var go = $("go"); go.disabled = true; go.textContent = "جاري الإرسال...";
+  var h = hdr(); h["Prefer"] = "return=minimal";
+  fetch(SUPABASE_URL + "/rest/v1/mqs_regs", {method:"POST", headers:h, body:JSON.stringify(b)})
+    .then(function(r){
+      if (r.ok) {
+        show("تم التسجيل بنجاح ✅ شكراً يا " + b.name + " — فريق " + b.team, true);
+        $("f").reset(); photoData = ""; $("prev").style.display = "none"; $("teamBox").className = "hidden";
+        teamsReady = loadTeams();
+      } else if (r.status === 404) show("خدمة التسجيل لسه مش متفعّلة — كلّم الأدمن يشغّل إعداد قاعدة البيانات.", false);
+      else show("حصلت مشكلة (" + r.status + ") — جرّب تاني أو كلّم الأدمن", false);
+    })
+    .catch(function(){ show("مفيش اتصال بالإنترنت — جرّب تاني", false); })
+    .then(function(){ go.disabled = false; go.textContent = "✅ تسجيل"; });
+});
+</script>
+</body></html>

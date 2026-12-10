@@ -31,10 +31,16 @@ class LoginActivity : FxActivity() {
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         Sfx.loadMuted(this)
 
-        val root = ScrollView(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0xFF0F2040.toInt(), 0xFF1B3564.toInt(), 0xFFF5F6FA.toInt()))
+        val stage = FrameLayout(this).apply {
+            background = vgrad3(0xFF081326.toInt(), 0xFF17305C.toInt(), 0xFFF5F6FA.toInt())
         }
+        stage.addView(AuroraView(this), FrameLayout.LayoutParams(M, M))
+        val root = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false
+        }
+        stage.addView(root, FrameLayout.LayoutParams(M, M))
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(22), dp(14), dp(24)) }
@@ -70,11 +76,15 @@ class LoginActivity : FxActivity() {
             duration = 6000; repeatCount = Animation.INFINITE
             interpolator = LinearInterpolator() })
 
+        val comp = Store.settings.compName
+        val season = Store.settings.seasonName
         val t1 = TextView(this).apply {
-            text = "عباقرة الكنيسة"
-            textSize = 27f; setTextColor(C.GOLDL)
+            text = comp
+            textSize = if (comp.length > 18) 21f else 27f
+            setTextColor(C.GOLDL)
             setTypeface(appFont(), android.graphics.Typeface.BOLD)
             gravity = Gravity.CENTER; letterSpacing = 0.03f
+            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
         }
         hero.addView(t1, lp(w = W, t = 14))
 
@@ -90,7 +100,7 @@ class LoginActivity : FxActivity() {
         hero.addView(midRow, lp(w = W, t = 10))
 
         val t2 = TextView(this).apply {
-            text = "الموسم الرابع"
+            text = season
             textSize = 15f; setTextColor(C.CREAM)
             setTypeface(appFont(), android.graphics.Typeface.BOLD)
             gravity = Gravity.CENTER
@@ -101,6 +111,7 @@ class LoginActivity : FxActivity() {
             setPadding(dp(26), dp(7), dp(26), dp(7)); letterSpacing = 0.08f
         }
         hero.addView(t2, lp(t = 10))
+        if (comp.contains(season) || season.isBlank()) t2.visibility = View.GONE
         content.addView(hero, lp())
 
         /* ⚠️ لو ملف البيانات اتبوّظ — تنبيه واضح بدل ما التطبيق يشتغل فاضي وبصمت */
@@ -114,13 +125,19 @@ class LoginActivity : FxActivity() {
 
         /* ============ الكارت الزجاجي ============ */
         val cardBg = GradientDrawable().apply {
-            setColor(0xC8FFFFFF.toInt()); cornerRadius = dpf(26)
-            setStroke(dp(1), 0x90FFFFFF.toInt()) }
+            setColor(0xF7FFFFFF.toInt()); cornerRadius = dpf(28)
+            setStroke(dp(1), 0x99C9A227.toInt()) }
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = cardBg
-            elevation = dpf(16)
-            setPadding(dp(20), dp(22), dp(20), dp(22)) }
+            elevation = dpf(18)
+            setPadding(dp(20), dp(20), dp(20), dp(22)) }
+
+        /* ✨ خط دهبي رفيع أعلى الكارت — لمسة فخامة */
+        card.addView(View(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0x00C9A227, 0xFFE7C568.toInt(), 0x00C9A227)).apply { cornerRadius = dpf(99) }
+        }, lp(w = M, h = dp(3), b = 16))
 
         fun label(txt: String): View {
             val r = LinearLayout(this).apply {
@@ -339,11 +356,13 @@ class LoginActivity : FxActivity() {
         /* 📥 الخادم يستورد ملف المسابقة اللي بعته الأدمن (مراحل وماتشات وفقرات) */
         content.addView(chipBtn("📥 استيراد ملف المسابقة من الأدمن", bg = 0x1AFFFFFF.toInt(), fg = C.GOLDL) {
             startActivity(Intent(this, ImportActivity::class.java).putExtra("pick", true)) }, lp(w = M, t = 14))
-        content.addView(tv("إعداد خدام الكنيسة", 11f, false, 0x90FFFFFF.toInt())
+        content.addView(tv("إعداد خدام الكنيسة", 11f, false, C.GREY)
             .apply { gravity = Gravity.CENTER }, lp(w = W, t = 20))
+        content.addView(tv("الإصدار 1.4  •  هوية جديدة وخط عربي", 10f, false, 0x991B3564.toInt())
+            .apply { gravity = Gravity.CENTER }, lp(w = W, t = 6))
 
         root.addView(content)
-        setContentView(root)
+        setContentView(stage)
 
         /* ============ استرجاع آخر دخول + تحديث الشاشة حسب الاسم المختار ============ */
         fun refreshFor(name: String) {

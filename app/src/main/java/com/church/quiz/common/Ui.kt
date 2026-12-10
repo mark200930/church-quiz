@@ -3,6 +3,7 @@ package com.church.quiz.common
 import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -30,14 +31,24 @@ const val W = ViewGroup.LayoutParams.WRAP_CONTENT
 object C {
     val BG = 0xFFF5F6FA.toInt(); val PAPER = 0xFFFFFFFF.toInt(); val INK = 0xFF1D2536.toInt()
     val NAVY = 0xFF1B3564.toInt(); val NAVYD = 0xFF0F2040.toInt()
-    val GOLD = 0xFFC9A227.toInt(); val GOLDL = 0xFFE7C568.toInt()
+    val GOLD = 0xFFC9A227.toInt(); val GOLDL = 0xFFE7C568.toInt(); val GOLDD = 0xFF9A7A16.toInt()
     val RED = 0xFFB03A2E.toInt(); val GREY = 0xFF6E7890.toInt()
     val LINE = 0xFFE4E8F1.toInt(); val CREAM = 0xFFF7EFDC.toInt(); val SELBG = 0xFFEDF1FA.toInt()
+    val OK = 0xFF2E8B57.toInt(); val WARN = 0xFF8A6D1A.toInt(); val CARD = 0xFFFFFFFF.toInt()
+}
+
+/* ⏱️ إيقاع الحركة الموحّد — نفس الإحساس في كل الشاشات */
+object Motion {
+    const val FAST = 150L
+    const val NORMAL = 280L
+    const val SLOW = 440L
+    const val PAGE = 520L
 }
 
 val LET = listOf("أ", "ب", "ج", "د")
 
 private var fontCache: Typeface? = null
+private var fontBoldCache: Typeface? = null
 fun Context.appFont(): Typeface {
     fontCache?.let { return it }
     /* أي خط عربي تحطه في res/font باسم من دول بيتلقط لوحده */
@@ -51,6 +62,17 @@ fun Context.appFont(): Typeface {
     } catch (e: Exception) { null } else null
     fontCache = f ?: Typeface.SANS_SERIF
     return fontCache!!
+}
+
+/* وزن عريض حقيقي — بيرجع ملف الخط العريض لو موجود، وإلا يعمل bold صناعي */
+fun Context.appFontBold(): Typeface {
+    fontBoldCache?.let { return it }
+    fontBoldCache = try {
+        val id = resources.getIdentifier("appfont_bold", "font", packageName)
+        if (id != 0) androidx.core.content.res.ResourcesCompat.getFont(this, id)
+        else Typeface.create(appFont(), Typeface.BOLD)
+    } catch (e: Exception) { Typeface.create(appFont(), Typeface.BOLD) }
+    return fontBoldCache!!
 }
 
 fun Context.dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -209,8 +231,8 @@ fun View.slideIn(delay: Long = 0L, fromEnd: Boolean = true, dx: Float = 60f) {
 
 fun Context.tv(text: CharSequence, size: Float = 15f, bold: Boolean = false, color: Int = C.INK) =
     PTextView(this).apply {
-        this.text = text; textSize = size; setTextColor(color); typeface = appFont()
-        if (bold) setTypeface(appFont(), Typeface.BOLD)
+        this.text = text; textSize = size; setTextColor(color)
+        typeface = if (bold) appFontBold() else appFont()
     }
 
 fun Context.edt(hint: String, lines: Int = 1) = EditText(this).apply {
@@ -226,8 +248,15 @@ fun Context.edt(hint: String, lines: Int = 1) = EditText(this).apply {
 fun Context.btn(text: String, bg: Int = C.NAVY, fg: Int = C.PAPER, r: Int = 16, onClick: (View) -> Unit) =
     PTextView(this).apply {
         this.text = text; textSize = 15.5f; setTextColor(fg)
-        setTypeface(appFont(), Typeface.BOLD); gravity = Gravity.CENTER
-        ripple(rounded(bg, r)); elevation = dpf(4); minHeight = dp(50)
+        setTypeface(appFontBold(), Typeface.BOLD); gravity = Gravity.CENTER
+        /* ✨ الزرار الدهبي بقى بتدرّج معدني فاخر بدل لون مسطّح */
+        val drawable = if (bg == C.GOLD)
+            GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xFFF6DC8B.toInt(), 0xFFD9B23A.toInt(), 0xFFBE971F.toInt())).apply {
+                cornerRadius = dpf(r); setStroke(dp(1), 0x66FFF3C4.toInt()) }
+        else rounded(bg, r)
+        background = RippleDrawable(ColorStateList.valueOf(0x33000000), drawable, null)
+        elevation = dpf(6); minHeight = dp(52)
         setPadding(dp(18), dp(13), dp(18), dp(13))
         setOnClickListener { v -> onClick(v) }; pressScale()
     }
@@ -235,15 +264,16 @@ fun Context.btn(text: String, bg: Int = C.NAVY, fg: Int = C.PAPER, r: Int = 16, 
 fun Context.chipBtn(text: String, bg: Int = C.SELBG, fg: Int = C.NAVY, onClick: (View) -> Unit) =
     PTextView(this).apply {
         this.text = text; textSize = 13f; setTextColor(fg)
-        setTypeface(appFont(), Typeface.BOLD); gravity = Gravity.CENTER
+        setTypeface(appFontBold(), Typeface.BOLD); gravity = Gravity.CENTER
         ripple(rounded(bg, 12)); minHeight = dp(40)
         setPadding(dp(13), dp(9), dp(13), dp(9))
         setOnClickListener { v -> onClick(v) }; pressScale()
     }
 
 fun Context.card() = LinearLayout(this).apply {
-    orientation = LinearLayout.VERTICAL; background = rounded(Color.WHITE, 20)
-    elevation = dpf(5); setPadding(dp(18), dp(18), dp(18), dp(18))
+    orientation = LinearLayout.VERTICAL
+    background = rounded(Color.WHITE, 22, 1, 0xFFEDF0F7.toInt())
+    elevation = dpf(7); setPadding(dp(18), dp(18), dp(18), dp(18))
 }
 
 fun Context.backBar(title: String, onBack: () -> Unit): LinearLayout {
@@ -460,6 +490,82 @@ fun TextView.countUp(to: Int, dur: Long = 900L) {
         duration = dur; interpolator = DecelerateInterpolator()
         addUpdateListener { a -> text = (a.animatedValue as Int).toString() }
     }.start()
+}
+
+/* ✨ عدّاد بين رقمين — للنتيجة اللي بتتغير في الماتش (زيادة أو خصم) */
+fun TextView.countTo(from: Int, to: Int, dur: Long = 520L) {
+    if (from == to) { text = to.toString(); return }
+    android.animation.ValueAnimator.ofInt(from, to).apply {
+        duration = dur; interpolator = DecelerateInterpolator()
+        addUpdateListener { a -> text = (a.animatedValue as Int).toString() }
+    }.start()
+}
+
+/* 🌌 خلفية أورورا ناعمة — هالات دهبية/زرقاء بتتحرك ببطء ورا شاشة الدخول */
+class AuroraView(ctx: Context) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var t = 0f
+    private var sh1: android.graphics.Shader? = null
+    private var sh2: android.graphics.Shader? = null
+    private var sh3: android.graphics.Shader? = null
+    private var r1 = 0f; private var r2 = 0f; private var r3 = 0f
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        r1 = w * 0.62f; r2 = w * 0.58f; r3 = w * 0.44f
+        fun sh(r: Float, c: Int) = android.graphics.RadialGradient(
+            0f, 0f, r, c, c and 0x00FFFFFF, android.graphics.Shader.TileMode.CLAMP)
+        sh1 = sh(r1, 0x33E7C568)
+        sh2 = sh(r2, 0x222A62C9)
+        sh3 = sh(r3, 0x22C9A227)
+    }
+
+    private fun blob(c: Canvas, x: Float, y: Float, r: Float, sh: android.graphics.Shader?) {
+        if (sh == null) return
+        p.shader = sh
+        c.save(); c.translate(x, y); c.drawCircle(0f, 0f, r, p); c.restore()
+    }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        t += 0.006f
+        val s1 = Math.sin(t.toDouble()).toFloat()
+        val s2 = Math.cos((t * 0.8f).toDouble()).toFloat()
+        blob(c, w * (0.22f + 0.04f * s1), h * 0.16f, r1, sh1)
+        blob(c, w * (0.86f + 0.04f * s2), h * 0.30f, r2, sh2)
+        blob(c, w * (0.50f + 0.03f * s1), h * (0.06f + 0.02f * s2), r3, sh3)
+        postInvalidateOnAnimation()
+    }
+}
+
+/* ✨ وميض شاشة لمرة واحدة — إحساس فوري بالإجابة الصح (أخضر) أو الغلط (أحمر) */
+fun Activity.screenFlash(color: Int, peak: Float = 0.42f, hold: Long = 950L, fade: Long = 420L) {
+    val host = findViewById<ViewGroup>(android.R.id.content) ?: return
+    val v = View(this).apply { setBackgroundColor(color); alpha = 0f; isClickable = false; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+    host.addView(v, ViewGroup.LayoutParams(M, M))
+    v.animate().alpha(peak).setDuration(90).withEndAction {
+        v.postDelayed({
+            v.animate().alpha(0f).setDuration(fade).withEndAction {
+                try { host.removeView(v) } catch (_: Exception) {}
+            }.start()
+        }, hold)
+    }.start()
+}
+
+/* 🫙 حالة فاضية أنيقة — بدل سطر نص عائم */
+fun Context.emptyState(icon: String, title: String, sub: String = ""): LinearLayout {
+    val col = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+        background = rounded(0xFFF8F9FC.toInt(), 20, 1, C.LINE)
+        setPadding(dp(18), dp(22), dp(18), dp(22))
+    }
+    val badge = FrameLayout(this).apply { background = circle(0x1AC9A227.toInt(), 1, 0x55C9A227.toInt()) }
+    badge.addView(ico(icon, C.GOLD, 2.2f), FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
+    col.addView(badge, lp(w = dp(58), h = dp(58)))
+    col.addView(tv(title, 14.5f, true, C.NAVY).apply { gravity = Gravity.CENTER }, lp(w = M, t = 10))
+    if (sub.isNotBlank())
+        col.addView(tv(sub, 12f, false, C.GREY).apply { gravity = Gravity.CENTER }, lp(w = M, t = 4))
+    return col
 }
 
 /* ✨ انفجار لمعة دهبية لمرة واحدة — احتفال بالإنجاز (خلصت الحصة / الأسئلة كاملة) */
@@ -709,7 +815,7 @@ class ProgressRing(ctx: Context) : View(ctx) {
      المادة وكتب في الفقرة دي من الماتش ده — والاسم بيفضل محفوظ باسمه
    ═══════════════════════════════════════════════════════════════════════ */
 fun Context.sectionCardView(sec: SectionDef, my: Int, need: Int, isBossSec: Boolean,
-                            writers: List<String>, onClick: () -> Unit): LinearLayout {
+                            writers: List<String>, peerStatus: String = "", onClick: () -> Unit): LinearLayout {
     val full = need > 0 && my >= need
     val card = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -728,7 +834,8 @@ fun Context.sectionCardView(sec: SectionDef, my: Int, need: Int, isBossSec: Bool
             2 -> names[0] + " و" + names[1]
             else -> names[0] + " و " + (names.size - 1) + " آخرين" }
         val verb = when (names.size) { 1 -> "أضاف"; 2 -> "أضافا"; else -> "أضافوا" }
-        col.addView(tv("$shown $verb أسئلة هنا", 10.5f, true, 0xFF8A6D1A.toInt()).apply {
+        val statusTxt = if (peerStatus.isNotBlank()) " — " + peerStatus else ""
+        col.addView(tv("$shown $verb أسئلة هنا$statusTxt", 10.5f, true, 0xFF8A6D1A.toInt()).apply {
             background = rounded(0x1AC9A227.toInt(), 99, 1, 0x55C9A227.toInt())
             setPadding(dp(9), dp(3), dp(9), dp(3)) }, lp(b = 4))
     }
@@ -773,6 +880,103 @@ fun writersOf(matchId: String, sectionId: String, subject: String, exceptName: S
             .map { e.name.trim() } }
         .filter { it.isNotEmpty() && it.trim() != exceptName.trim() }
         .distinct()
+
+/** ملخص حالة أسئلة الزملاء في الفقرة — بيظهر على كارت الفقرة نفسه */
+fun peerStatusOf(matchId: String, sectionId: String, subject: String, exceptName: String): String {
+    val st = Store.entries
+        .filter { it.subject == subject && it.name.trim() != exceptName.trim() }
+        .flatMap { e -> e.questions
+            .filter { it.matchId == matchId && it.sectionId == sectionId }
+            .map { it.status } }
+    if (st.isEmpty()) return ""
+    return when {
+        st.any { it == "new" } -> "منتظر الاعتماد"
+        st.any { it == "reviewed" } -> "في المراجعة"
+        st.any { it == "rejected" } -> "اترفض"
+        st.all { it == "approved" } -> "اتقبل"
+        else -> ""
+    }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   🔒 سؤال خادم تاني في نفس الفقرة — متبلور بالكامل:
+   • بيظهر اسم صاحبه وحالة الاعتماد بس
+   • نص السؤال والاختيارات بيتحولوا لخطوط مبلورة — مفيش أي محتوى مقروء
+   • الفقرة نفسها تفضل مفتوحة للخادم يكتب حصته عادي
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/** حالة السؤال بالعربي + ألوانها — للاستخدام في كروت الزملاء */
+fun quizStatusStyle(status: String): Triple<String, Int, Int> = when (status) {
+    "approved" -> Triple("اتقبل", 0x142E7D32.toInt(), 0xFF2E7D32.toInt())
+    "reviewed" -> Triple("في المراجعة", 0x141B3564.toInt(), C.NAVY)
+    "rejected" -> Triple("اترفض", 0x14B03A2E.toInt(), C.RED)
+    else -> Triple("منتظر الاعتماد", 0x1AC9A227.toInt(), 0xFF8A6D1A.toInt())
+}
+
+/** خطوط مبلورة بتحاكي نص السؤال من غير ما تكشفه — شغالة على كل إصدارات أندرويد */
+class BlurLinesView(ctx: Context, seed: Int) : View(ctx) {
+    private val rnd = java.util.Random(seed.toLong())
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF9AA6BA.toInt()
+        maskFilter = BlurMaskFilter(context.dpf(4), BlurMaskFilter.Blur.NORMAL)
+    }
+
+    init { setLayerType(View.LAYER_TYPE_SOFTWARE, null) }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val lineH = context.dpf(11).toFloat()
+        val gap = context.dpf(11).toFloat()
+        var y = context.dpf(8).toFloat()
+        var i = 0
+        while (y + lineH <= h - context.dpf(4) && i < 4) {
+            val frac = when (i) {
+                2 -> 0.46f + rnd.nextFloat() * 0.22f
+                3 -> 0.30f + rnd.nextFloat() * 0.20f
+                else -> 0.62f + rnd.nextFloat() * 0.32f
+            }
+            val rw = w * frac
+            c.drawRoundRect(w - rw, y, w, y + lineH, lineH / 2f, lineH / 2f, paint)
+            y += lineH + gap
+            i++
+        }
+    }
+}
+
+/** كارت سؤال زميل: الاسم + الحالة فوق، والمحتوى متبلور تحته */
+fun Context.quizBlurredCard(owner: String, status: String, seed: Int = 0): LinearLayout {
+    val (statusText, stBg, stFg) = quizStatusStyle(status)
+    val card = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = rounded(0xFFFFFDF7.toInt(), 16, 1, 0x66C9A227.toInt())
+        elevation = dpf(2); setPadding(dp(12), dp(10), dp(12), dp(10))
+    }
+    val head = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    head.addView(TextView(this).apply {
+        text = "👤"; textSize = 15f; gravity = Gravity.CENTER
+        background = circle(0x14C9A227, 1, 0x66C9A227.toInt())
+    }, lp(w = dp(38), h = dp(38), r = 10))
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    col.addView(tv("أ/ $owner", 13.5f, true, C.NAVY))
+    col.addView(tv("ضاف السؤال هنا • $statusText", 10.5f, true, stFg).apply {
+        background = rounded(stBg, 99); setPadding(dp(8), dp(2), dp(8), dp(2)) }, lp(w = W, t = 3))
+    head.addView(col, lp(w = 0, weight = 1f, l = 10))
+    head.addView(tv("🔒", 14f, true, C.GOLD), lp(w = W))
+    card.addView(head, lp(w = M))
+
+    val blurWrap = FrameLayout(this).apply {
+        background = rounded(0xFFF3F5FA.toInt(), 12)
+    }
+    blurWrap.addView(BlurLinesView(this, seed), FrameLayout.LayoutParams(M, M))
+    blurWrap.addView(tv("🔒 محتوى السؤال مخفي", 10f, true, 0xFF8A6D1A.toInt()).apply {
+        background = rounded(0xF2FFF9E8.toInt(), 99, 1, 0x88C9A227.toInt())
+        setPadding(dp(10), dp(3), dp(10), dp(3))
+    }, FrameLayout.LayoutParams(W, W, Gravity.CENTER))
+    card.addView(blurWrap, lp(w = M, h = dp(84), t = 8))
+    return card
+}
 
 /* ═══════════════════════════════════════════════════════════════
    أدوات احترافية مشتركة — تأكيد الخروج + حوارات أنيقة

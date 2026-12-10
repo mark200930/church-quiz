@@ -34,7 +34,7 @@ object TeamsStore {
     }
 
     /** عضو في الفريق: الاسم + رقم التليفون */
-    class Member(val name: String, val phone: String)
+    class Member(val name: String, val phone: String, val relation: String = "")
 
     /** بيانات تسجيل الفريق: الأعضاء + أول مرة ولا اشترك قبل كده (0 لسه مختارش، 1 أول مرة، 2 اشترك قبل كده) */
     class Profile(val members: List<Member> = emptyList(), val firstTime: Int = 0, val seasons: String = "",
@@ -51,7 +51,7 @@ object TeamsStore {
         val a = o.optJSONArray("m")
         if (a != null) for (i in 0 until a.length()) {
             val m = a.optJSONObject(i) ?: continue
-            ms.add(Member(m.optString("n"), m.optString("p")))
+            ms.add(Member(m.optString("n"), m.optString("p"), m.optString("r")))
         }
         return Profile(ms, o.optInt("f", 0), o.optString("x", ""), o.optString("ln", ""), o.optString("lp", ""))
     }
@@ -59,7 +59,7 @@ object TeamsStore {
     fun saveProfile(c: Context, name: String, stageId: String, pr: Profile) {
         val all = loadProfiles(c)
         val a = JSONArray()
-        pr.members.forEach { a.put(JSONObject().put("n", it.name).put("p", it.phone)) }
+        pr.members.forEach { a.put(JSONObject().put("n", it.name).put("p", it.phone).put("r", it.relation)) }
         all.put(pkey(name, stageId), JSONObject().put("m", a).put("f", pr.firstTime).put("x", pr.seasons)
             .put("ln", pr.leaderName).put("lp", pr.leaderPhone))
         p(c).edit().putString("profiles_v1", all.toString()).apply()
