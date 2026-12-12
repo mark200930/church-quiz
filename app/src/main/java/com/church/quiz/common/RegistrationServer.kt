@@ -208,7 +208,7 @@ object RegistrationServer {
 
     private fun formPage(ctx: Context?): String {
         val comp = try { Store.settings.compName.trim() } catch (_: Exception) { "" }
-        val title = if (comp.isBlank()) "تسجيل مخدومين المسابقة" else comp + " — تسجيل المخدومين"
+        val title = if (comp.isBlank()) "سجّل بياناتك ضروري" else comp
         val teamNames = try {
             TeamsStore.all(ctx!!).map { it.name }.distinct().take(60)
         } catch (_: Exception) { emptyList<String>() }
@@ -228,7 +228,6 @@ object RegistrationServer {
             "<div class=\"hero\">" +
                 "<div class=\"badge\">✝</div>" +
                 "<h1>" + esc(title) + "</h1>" +
-                "<p class=\"muted\">سجّل بياناتك كمخدوم، وهيتضاف لفريقك بعد اعتماد الخادم</p>" +
                 "</div>" +
                 "<form method=\"POST\" action=\"/submit\" accept-charset=\"UTF-8\">" +
                 "<label>الاسم الثلاثي *</label>" +
