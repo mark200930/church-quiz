@@ -42,6 +42,7 @@
         </activity>
         <activity android:name=".user.StagesActivity" android:exported="false"/>
         <activity android:name=".common.NotificationsActivity" android:exported="false"/>
+        <activity android:name=".common.RegDataActivity" android:exported="false"/>
         <activity android:name=".user.MatchesActivity" android:exported="false"/>
         <activity android:name=".user.StageContentActivity" android:exported="false"/>
         <activity android:name=".user.SectionEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>

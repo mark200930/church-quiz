@@ -12,6 +12,7 @@ local.properties
 .kotlin
 *.apk
 keystore.properties
+reg_key.properties
 *.keystore
 *.jks
 

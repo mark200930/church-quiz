@@ -38,6 +38,7 @@ class AdminActivity : FxActivity() {
     private var servantFilter = "all"
     private var servantSubFilter = ""
     private var currentTab = ""
+    private var teamStageFilter = ""
     private val openStages = HashSet<String>()
     private var stagesInit = false
     private var stagesAnim = true
@@ -753,84 +754,128 @@ class AdminActivity : FxActivity() {
     }
 
     /* ================= تبويب الفرق ================= */
+    /** سحب صامت — المفتاح جوه التطبيق، ومفيش أي حاجة من المستخدم */
     private fun pullRegsNow(manual: Boolean) {
         if (!Store.isAdminSession() || !Store.can("regs")) return
-        if (Cloud.regKey(this).isBlank()) {
-            if (manual) toast("اكتب «المفتاح السري» الأول عشان التسجيلات تنزل 🔑")
-            return
-        }
+        if (Cloud.regKey(this).isBlank()) return
         Cloud.pullRegistrations(this, manual) { n, err ->
             if (isFinishing) return@pullRegistrations
-            if (err.isNotBlank()) {
-                if (manual) { toast(err); Sfx.wrong() }
-                return@pullRegistrations
-            }
-            if (n > 0) {
+            if (err.isBlank() && n > 0) {
                 renderTeams(); renderHome(); refreshStats()
-                if (manual) { Sfx.go(); toast("وصل $n تسجيل جديد 📝 — بياناته في الإشعارات") }
             }
         }
+    }
+
+    private fun regStages(): List<String> {
+        val base = listOf("ابتدائي", "إعدادي", "ثانوي", "شباب جامعة وخريجين")
+        val store = Store.stages.map { Store.canonicalStageName(it.name) }
+        val fromRegs = RegistrationStore.all(this).map { Store.canonicalStageName(it.ageStage) }
+        return (base + store + fromRegs)
+            .map { it.trim() }
+            .filter { it.isNotBlank() && !it.contains("نهائي", ignoreCase = true) }
+            .distinct()
+    }
+
+    private fun copyRegLink() {
+        try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("رابط التسجيل", Cloud.regUrl(this)))
+            Sfx.go(); toast("اتنسخ اللينك ✅")
+        } catch (_: Exception) { toast("مش قادر أنسخ — انسخ اللينك يدوي") }
+    }
+
+    private fun shareRegLink() {
+        val i = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "سجّل بياناتك ضروري: " + Cloud.regUrl(this@AdminActivity))
+        }
+        try { startActivity(Intent.createChooser(i, "ابعت اللينك")) }
+        catch (_: Exception) { toast("مش قادر أشارك اللينك") }
+    }
+
+    private fun exportRegs(stage: String) {
+        try {
+            val f = Exporter.regsXlsx(this, stage, RegistrationStore.all(this))
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fp", f)
+            val i = Intent(Intent.ACTION_SEND).apply {
+                type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(i, "احفظ أو ابعت الإكسيل"))
+        } catch (_: Exception) { toast("مش قادر أصدّر الملف") }
     }
 
     private fun renderTeams() {
         val box = boxes["teams"] ?: return
         box.removeAllViews()
-        val regs = RegistrationStore.all(this)
-        val groups = RegistrationStore.teamGroups(this)
+        val stages = regStages()
+        if (teamStageFilter.isNotBlank() && teamStageFilter !in stages) teamStageFilter = ""
+        val all = RegistrationStore.all(this)
+        val regs = if (teamStageFilter.isBlank()) all
+        else all.filter { Store.canonicalStageName(it.ageStage) == teamStageFilter }
+        val groups = RegistrationStore.teamGroups(this).mapNotNull { g ->
+            if (teamStageFilter.isBlank() || Store.canonicalStageName(g.stage) == teamStageFilter) g else null
+        }
         val pending = regs.count { !it.applied && !it.rejected }
         val approved = regs.count { it.applied }
 
-        val card = glassCard()
-        card.addView(sectionHeader("📝", "تسجيل المخدومين",
-            "اللي بيسجّل من اللينك/QR مخدوم — اعتمد الفريق عشان يظهر في البرنامج"), lp(w = M))
-        card.addView(tv(Cloud.regUrl(this), 12.5f, true, C.NAVY).apply {
+        val tools = glassCard()
+        tools.addView(sectionHeader("🏆", "الفرق والبيانات",
+            "اختار المرحلة، أو سيبها على «كل المراحل» عشان تشوف كل حاجة"), lp(w = M))
+        val spin = Spinner(this).apply {
+            val labels = listOf("كل المراحل") + stages
+            adapter = ArrayAdapter(this@AdminActivity, android.R.layout.simple_spinner_dropdown_item, labels)
+            setSelection(if (teamStageFilter.isBlank()) 0 else
+                (stages.indexOf(teamStageFilter) + 1).coerceAtLeast(0))
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(p: android.widget.AdapterView<*>) {}
+                override fun onItemSelected(p: android.widget.AdapterView<*>, v: View?, pos: Int, id: Long) {
+                    val picked = if (pos == 0) "" else stages.getOrNull(pos - 1).orEmpty()
+                    if (picked != teamStageFilter) { teamStageFilter = picked; renderTeams() }
+                }
+            }
+        }
+        tools.addView(spin, lp(w = M, t = 10))
+
+        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row1.addView(chipBtn("📗 إكسيل المرحلة", bg = C.GOLD, fg = C.NAVYD) {
+            exportRegs(teamStageFilter)
+        }, lp(w = 0, weight = 1f, l = 2, r = 2))
+        row1.addView(chipBtn("📗 كل البيانات", bg = 0x332E8B57.toInt(), fg = Color.WHITE) {
+            exportRegs("")
+        }, lp(w = 0, weight = 1f, l = 2, r = 2))
+        row1.addView(btn("👁 بيانات", bg = C.SELBG, fg = C.NAVY, r = 12) {
+            startActivity(Intent(this, RegDataActivity::class.java).putExtra("stage", teamStageFilter))
+        }, lp(w = 0, weight = 1f, l = 2, r = 2))
+        tools.addView(row1, lp(w = M, t = 10))
+
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row2.addView(chipBtn("📋 انسخ اللينك", bg = C.SELBG, fg = C.NAVY) { copyRegLink() },
+            lp(w = 0, weight = 1f, l = 2, r = 2))
+        row2.addView(chipBtn("📤 ابعت اللينك", bg = 0x22FFFFFF.toInt(), fg = C.NAVY) { shareRegLink() },
+            lp(w = 0, weight = 1f, l = 2, r = 2))
+        tools.addView(row2, lp(w = M, t = 8))
+        tools.addView(tv(Cloud.regUrl(this), 10.5f, false, C.GREY).apply {
             textDirection = View.TEXT_DIRECTION_LTR; gravity = Gravity.CENTER
             setTextIsSelectable(true)
-            background = rounded(0xFFF3F6FC.toInt(), 12, 1, C.LINE)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
         }, lp(w = M, t = 8))
-        val linkRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        linkRow.addView(chipBtn("📋 نسخ اللينك", bg = C.SELBG, fg = C.NAVY) {
-            try {
-                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("رابط التسجيل", Cloud.regUrl(this)))
-                Sfx.go(); toast("اتنسخ اللينك ✅")
-            } catch (_: Exception) { toast("مش قادر أنسخ — انسخ اللينك يدوي") }
-        }, lp(w = 0, weight = 1f, l = 2, r = 2))
-        linkRow.addView(chipBtn("📤 مشاركة", bg = 0x332E8B57.toInt(), fg = Color.WHITE) {
-            shareText("سجّل بياناتك كمخدوم: " + Cloud.regUrl(this))
-        }, lp(w = 0, weight = 1f, l = 2, r = 2))
-        card.addView(linkRow, lp(w = M, t = 10))
-
-        val keyOk = Cloud.regKey(this).isNotBlank()
-        card.addView(tv(if (keyOk) "🔑 المفتاح السري متسجّل ✅"
-        else "🔑 لسه ما كتبتش المفتاح السري — التسجيلات مش هتنزل هنا",
-            11.5f, true, if (keyOk) C.OK else C.RED), lp(w = M, t = 9))
-        val keyRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        keyRow.addView(chipBtn("🔑 المفتاح السري", bg = C.SELBG, fg = C.NAVY) {
-            textDialog("مفتاح الأدمن السري", "نفس المفتاح اللي في Supabase", Cloud.regKey(this), "حفظ") { v ->
-                Cloud.setRegKey(this, v)
-                renderTeams()
-                pullRegsNow(true)
-            }
-        }, lp(w = 0, weight = 1f, l = 2, r = 2))
-        keyRow.addView(chipBtn("🔄 سحب الآن", bg = C.GOLD, fg = C.NAVYD) { pullRegsNow(true) },
-            lp(w = 0, weight = 1f, l = 2, r = 2))
-        card.addView(keyRow, lp(w = M, t = 8))
-        card.addView(btn("فتح شاشة التسجيل والـ QR", bg = C.GOLD, fg = C.NAVYD, r = 14) {
-            startActivity(Intent(this, RegistrationActivity::class.java))
-        }, lp(w = M, t = 10))
-        box.addView(card, lp(w = M, b = 12))
+        box.addView(tools, lp(w = M, b = 12))
 
         val list = glassCard()
-        list.addView(sectionHeader("🏆", "الفرق المسجلة",
+        list.addView(sectionHeader("👥", if (teamStageFilter.isBlank()) "كل الفرق"
+        else "فرق " + teamStageFilter,
             if (pending > 0) "$pending بانتظار الاعتماد • $approved مخدوم معتمد"
             else if (approved > 0) "$approved مخدوم معتمد — الفرق ظاهرة في البرنامج"
             else "أول ما مخدوم يسجل هتلاقي فريقه هنا"), lp(w = M))
         if (groups.isEmpty()) {
             list.addView(emptyCard("📭", "لسه مفيش تسجيلات",
-                "افتح اللينك اللي فوق أو اعمل سحب يدوي بعد كتابة المفتاح"), lp(w = M, t = 10))
-        } else groups.forEach { g -> list.addView(teamRow(g), lp(w = M, t = 9)) }
+                "اعمل Share للينك، والبيانات هتنزل هنا لوحدها"), lp(w = M, t = 10))
+        } else groups.forEach { g ->
+            list.addView(teamRow(g.copy(regs = g.regs.filter {
+                teamStageFilter.isBlank() || Store.canonicalStageName(it.ageStage) == teamStageFilter
+            })), lp(w = M, t = 9))
+        }
         box.addView(list, lp(w = M))
     }
 
@@ -865,51 +910,19 @@ class AdminActivity : FxActivity() {
 
         val leader = g.regs.firstNotNullOfOrNull { it.leaderName.trim().takeIf { n -> n.isNotBlank() } }
         if (leader != null) row.addView(tv("👑 " + leader, 10.5f, false, C.GREY), lp(w = M, t = 5))
-        val brief = g.regs.take(3).joinToString(" • ") { r ->
+        val brief = g.regs.take(4).joinToString(" • ") { r ->
             r.name.trim().ifBlank { "مخدوم" } + (if (r.phone.isNotBlank()) " (${r.phone})" else "")
         }
         row.addView(tv(brief, 11f, false, C.INK).apply { setLineSpacing(0f, 1.3f) }, lp(w = M, t = 4))
-        if (g.regs.size > 3)
-            row.addView(tv("+ " + (g.regs.size - 3) + " مخدومين كمان — اضغط تفاصيل",
+        if (g.regs.size > 4)
+            row.addView(tv("+ " + (g.regs.size - 4) + " مخدومين — اضغط «بيانات» فوق",
                 10f, false, C.GREY), lp(w = M, t = 2))
 
-        val acts = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        acts.addView(chipBtn("👁 تفاصيل", bg = C.SELBG, fg = C.NAVY) { teamDetailsSheet(g) },
-            lp(w = 0, weight = 1f, l = 2, r = 2))
-        acts.addView(chipBtn("📝 شاشة التسجيل", bg = 0x22FFFFFF.toInt(), fg = C.NAVY) {
-            startActivity(Intent(this, RegistrationActivity::class.java))
-        }, lp(w = 0, weight = 1f, l = 2, r = 2))
         if (g.pending > 0)
-            acts.addView(chipBtn("✅ اعتماد", bg = C.GOLD, fg = C.NAVYD) { approveTeamFromTab(g) },
-                lp(w = 0, weight = 1f, l = 2, r = 2))
-        row.addView(acts, lp(w = M, t = 8))
+            row.addView(chipBtn("✅ اعتماد الفريق", bg = C.GOLD, fg = C.NAVYD) {
+                approveTeamFromTab(g)
+            }, lp(w = M, t = 8))
         return row
-    }
-
-    private fun teamDetailsSheet(g: RegistrationStore.TeamGroup) {
-        val body = buildString {
-            append("الفريق: ").append(g.team).append("\nالمرحلة: ")
-                .append(g.stage.ifBlank { "بدون مرحلة" }).append("\n\n")
-            g.regs.forEachIndexed { i, r ->
-                if (i > 0) append("\n\n")
-                append("• ").append(r.name.ifBlank { "بدون اسم" })
-                if (r.phone.isNotBlank()) append("\n📞 ").append(r.phone)
-                if (r.relation.isNotBlank()) append(" • ").append(r.relation)
-                if (r.leaderName.isNotBlank()) append("\n👑 ").append(r.leaderName)
-                append("\n").append(if (r.applied) "معتمد" else if (r.rejected) "مرفوض" else "بانتظار الاعتماد")
-            }
-        }
-        val sv = ScrollView(this).apply {
-            addView(tv(body, 13f, false, C.INK).apply {
-                setLineSpacing(0f, 1.35f); setPadding(dp(6), dp(4), dp(6), dp(4))
-            })
-        }
-        val b = android.app.AlertDialog.Builder(this)
-            .setTitle(g.team + " • " + g.regs.size + " مخدوم")
-            .setView(sv)
-            .setNegativeButton("إغلاق", null)
-        if (g.pending > 0) b.setPositiveButton("✅ اعتماد الفريق") { _, _ -> approveTeamFromTab(g) }
-        b.show()
     }
 
     private fun approveTeamFromTab(g: RegistrationStore.TeamGroup) {

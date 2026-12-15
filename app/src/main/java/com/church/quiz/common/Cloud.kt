@@ -12,6 +12,7 @@ import android.app.Application
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Bundle
+import com.church.quiz.BuildConfig
 
 /**
  * ☁️ مزامنة تلقائية عبر الإنترنت (Supabase) — بتحل مشكلة «الخدام مش بيشوفوا التعديلات والأدمن مش بيشوف الأسئلة».
@@ -41,7 +42,9 @@ object Cloud {
     }
 
 
-    fun regKey(c: Context): String = sp(c).getString("reg_key", "") ?: ""
+    /** المفتاح جوه التطبيق من وقت البناء — المستخدم مش مطالب يكتبه أو يشوفه خالص */
+    fun regKey(c: Context): String =
+        (sp(c).getString("reg_key", "") ?: "").ifBlank { BuildConfig.REG_KEY }
     fun setRegKey(c: Context, k: String) { sp(c).edit().putString("reg_key", k.trim()).apply() }
     /** رابط صفحة التسجيل العامة — يشتغل من أي إنترنت (واي فاي/داتا) */
     const val DEFAULT_REG_URL = "https://mark200930.github.io/church-quiz-registration/register.html"
@@ -77,7 +80,7 @@ object Cloud {
     /** رفع صف/تحديث عبر RPC آمن (بيحتاج admin_key من Supabase) */
     fun pushSecure(ctx: Context, id: String, kind: String, payload: String, cb: (Boolean, String) -> Unit) {
         val key = regKey(ctx)
-        if (key.isBlank()) { cb(false, "اكتب مفتاح الأدمن السري الأول (تبويب الفرق ← المفتاح السري)"); return }
+        if (key.isBlank()) { cb(false, "إعدادات المزامنة غير مكتملة — راجع المطوّر"); return }
         val body = JSONObject().put("p_key", key).put("p_id", id).put("p_kind", kind)
             .put("p_payload", payload).put("p_updated", System.currentTimeMillis()).toString()
         rpc("mqs_put", body) { arr, err -> cb(arr != null, err) }
@@ -86,7 +89,7 @@ object Cloud {
     /** سحب تسجيلات الفرق الجديدة من Supabase — cb(عدد الجديد، رسالة خطأ) */
     fun pullRegistrations(ctx: Context, force: Boolean, cb: (Int, String) -> Unit) {
         val key = regKey(ctx)
-        if (key.isBlank()) { cb(0, "اكتب مفتاح الاستلام الأول"); return }
+        if (key.isBlank()) { cb(0, "إعدادات الاستلام غير مكتملة — راجع المطوّر"); return }
         Thread {
             var added = 0; var err = ""
             try {
@@ -123,7 +126,7 @@ object Cloud {
                     if (fresh.isNotEmpty()) notifyNewRegs(ctx, fresh)
                 } else {
                     err = when (code) {
-                        400, 401, 403 -> "المفتاح السري غلط — اكتب نفس المفتاح اللي في Supabase من زر «🔑 المفتاح السري»"
+                        400, 401, 403 -> "في مشكلة في إعدادات الاستلام — راجع المطوّر"
                         404 -> "شغّل ملف SQL بتاع التسجيل في Supabase الأول"
                         else -> "خطأ " + code
                     }

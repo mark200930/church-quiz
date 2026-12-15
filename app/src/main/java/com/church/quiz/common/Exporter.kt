@@ -216,6 +216,85 @@ object Exporter {
         return f
     }
 
+    /** إكسيل تسجيلات المخدومين: شيت للمخدومين + شيت ملخص بالفرق. stage فاضي = كل المراحل */
+    fun regsXlsx(ctx: Context, stage: String, all: List<RegistrationStore.Reg>): File {
+        val fmtDate = java.text.SimpleDateFormat("d/M/yyyy", java.util.Locale.US)
+        fun stageOf(r: RegistrationStore.Reg) = Store.canonicalStageName(r.ageStage)
+        val list = (if (stage.isBlank()) all else all.filter { stageOf(it) == stage })
+            .sortedWith(compareBy({ stageOf(it) }, { it.teamName.trim() }, { it.createdAt }))
+
+        val h1 = listOf("م", "المرحلة", "الفريق", "الليدر", "الاسم", "التليفون",
+            "صلة التليفون", "الحالة", "تاريخ التسجيل")
+        val b1 = ArrayList<List<String>>(); val band1 = ArrayList<Int>()
+        var band = -1; var lastKey = ""
+        list.forEachIndexed { i, r ->
+            val k = stageOf(r) + "|" + r.teamName.trim()
+            if (k != lastKey) { band++; lastKey = k }
+            band1.add(band)
+            b1.add(listOf((i + 1).toString(), stageOf(r), r.teamName.trim(), r.leaderName.trim(),
+                r.name.trim(), r.phone.trim(), r.relation.trim(),
+                when { r.applied -> "معتمد"; r.rejected -> "مرفوض"; else -> "بانتظار الاعتماد" },
+                if (r.createdAt > 0) fmtDate.format(java.util.Date(r.createdAt)) else ""))
+        }
+        val s1 = sheetXml(listOf(5.0, 19.0, 20.0, 16.0, 20.0, 16.0, 16.0, 17.0, 16.0),
+            h1, b1, band1, setOf(0))
+
+        val grouped = LinkedHashMap<String, MutableList<RegistrationStore.Reg>>()
+        list.forEach { grouped.getOrPut(stageOf(it) + "|" + it.teamName.trim()) { ArrayList() }.add(it) }
+        val h2 = listOf("م", "المرحلة", "الفريق", "الليدر", "عدد المخدومين", "معتمد", "بانتظار", "مرفوض")
+        val b2 = ArrayList<List<String>>(); val band2 = ArrayList<Int>()
+        grouped.values.forEachIndexed { i, rs ->
+            band2.add(i)
+            b2.add(listOf((i + 1).toString(), stageOf(rs.first()), rs.first().teamName.trim(),
+                rs.firstOrNull { it.leaderName.isNotBlank() }?.leaderName?.trim().orEmpty(),
+                rs.size.toString(), rs.count { it.applied }.toString(),
+                rs.count { !it.applied && !it.rejected }.toString(), rs.count { it.rejected }.toString()))
+        }
+        val s2 = sheetXml(listOf(5.0, 19.0, 20.0, 16.0, 15.0, 10.0, 12.0, 10.0),
+            h2, b2, band2, setOf(0, 4, 5, 6, 7))
+
+        val wb = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
+                "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" " +
+                "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">" +
+                "<sheets><sheet name=\"المخدومين\" sheetId=\"1\" r:id=\"rId1\"/>" +
+                "<sheet name=\"الفرق\" sheetId=\"2\" r:id=\"rId2\"/></sheets></workbook>"
+        val wbRels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
+                "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+                "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>" +
+                "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/>" +
+                "<Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>" +
+                "</Relationships>"
+        val rels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
+                "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+                "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>" +
+                "</Relationships>"
+        val types = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
+                "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
+                "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>" +
+                "<Default Extension=\"xml\" ContentType=\"application/xml\"/>" +
+                "<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>" +
+                "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>" +
+                "<Override PartName=\"/xl/worksheets/sheet2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>" +
+                "<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>" +
+                "</Types>"
+
+        val name = if (stage.isBlank()) "كل_التسجيلات" else "تسجيلات_" + stage
+        val f = File(ctx.cacheDir, "exports").also { it.mkdirs() }.let { File(it, safeName(name) + ".xlsx") }
+        ZipOutputStream(FileOutputStream(f)).use { z ->
+            fun put(n: String, s: String) {
+                z.putNextEntry(ZipEntry(n)); z.write(s.toByteArray(Charsets.UTF_8)); z.closeEntry()
+            }
+            put("[Content_Types].xml", types)
+            put("_rels/.rels", rels)
+            put("xl/workbook.xml", wb)
+            put("xl/_rels/workbook.xml.rels", wbRels)
+            put("xl/styles.xml", STYLES)
+            put("xl/worksheets/sheet1.xml", s1)
+            put("xl/worksheets/sheet2.xml", s2)
+        }
+        return f
+    }
+
     /* ══════════════════════ PDF ══════════════════════ */
     private const val PW = 842      // A4 أفقي بالنقاط
     private const val PH = 595

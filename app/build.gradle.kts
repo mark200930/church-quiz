@@ -12,6 +12,12 @@ val keystorePropsFile = rootProject.file("keystore.properties")
 val keystoreProps = Properties().apply {
     if (keystorePropsFile.exists()) FileInputStream(keystorePropsFile).use { load(it) }
 }
+/* مفتاح استلام التسجيلات: ملف محلي مشمت في Git، عشان المستخدم ما يكتبهوش في التطبيق */
+val regKeyFile = rootProject.file("reg_key.properties")
+val regKeyProps = Properties().apply {
+    if (regKeyFile.exists()) FileInputStream(regKeyFile).use { load(it) }
+}
+fun propEsc(s: String) = s.replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
     namespace = "com.church.quiz"
@@ -21,10 +27,17 @@ android {
         applicationId = "com.church.quiz"
         minSdk = 24
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.9"
+        versionCode = 11
+        versionName = "2.0"
+
+        buildConfigField("String", "REG_KEY",
+            "\"" + propEsc(regKeyProps.getProperty("reg.key", "")) + "\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     signingConfigs {
