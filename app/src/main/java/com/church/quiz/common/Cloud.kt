@@ -93,8 +93,9 @@ object Cloud {
         Thread {
             var added = 0; var err = ""
             try {
-                val last = sp(ctx).getLong("regs_since", 0L)
-                val body = JSONObject().put("p_key", key).put("p_since", if (force) 0L else last).toString()
+                /* بنجيب كل التسجيلات كل مرة — p_since ممكن يخلي تسجيل ما ينزلش لو اتسجل
+                   بعد آخر سحب أو اتقرأ قبل ما يتحفظ. التكرار بيتم تجاهله جوه RegistrationStore.add */
+                val body = JSONObject().put("p_key", key).put("p_since", 0L).toString()
                 // synchronous rpc-like call
                 val cn = URL(URL_BASE.trimEnd('/') + "/rest/v1/rpc/mqs_list_regs").openConnection() as HttpURLConnection
                 cn.requestMethod = "POST"
@@ -108,7 +109,7 @@ object Cloud {
                 val txt = readAll(cn)
                 if (code in 200..299) {
                     val arr = try { JSONArray(txt) } catch (_: Exception) { JSONArray() }
-                    var maxTs = last
+                    var maxTs = 0L
                     val known = RegistrationStore.all(ctx).map { it.id }.toMutableSet()
                     val fresh = mutableListOf<RegistrationStore.Reg>()
                     for (i in 0 until arr.length()) {
@@ -121,7 +122,7 @@ object Cloud {
                         if (r != null && known.add(r.id)) { added++; fresh.add(r) }
                         if (ts > maxTs) maxTs = ts
                     }
-                    if (maxTs > last) sp(ctx).edit().putLong("regs_since", maxTs)
+                    if (maxTs > 0L) sp(ctx).edit().putLong("regs_since", maxTs)
                         .putLong("alert_regs_since", maxTs).apply()
                     if (fresh.isNotEmpty()) notifyNewRegs(ctx, fresh)
                 } else {

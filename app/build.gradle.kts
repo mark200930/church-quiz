@@ -27,8 +27,8 @@ android {
         applicationId = "com.church.quiz"
         minSdk = 24
         targetSdk = 36
-        versionCode = 11
-        versionName = "2.0"
+        versionCode = 12
+        versionName = "2.1"
 
         buildConfigField("String", "REG_KEY",
             "\"" + propEsc(regKeyProps.getProperty("reg.key", "")) + "\"")

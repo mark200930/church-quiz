@@ -760,8 +760,10 @@ class AdminActivity : FxActivity() {
         if (Cloud.regKey(this).isBlank()) return
         Cloud.pullRegistrations(this, manual) { n, err ->
             if (isFinishing) return@pullRegistrations
-            if (err.isBlank() && n > 0) {
+            if (err.isBlank()) {
+                /* حدّث القايمة حتى لو مفيش تسجيلات جديدة — عشان أي تغيير في الحالة يظهر */
                 renderTeams(); renderHome(); refreshStats()
+                if (n > 0) toast("نزّل $n تسجيل جديد ✅")
             }
         }
     }
@@ -796,7 +798,7 @@ class AdminActivity : FxActivity() {
     private fun exportRegs(stage: String) {
         try {
             val f = Exporter.regsXlsx(this, stage, RegistrationStore.all(this))
-            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fp", f)
+            val uri = FileProvider.getUriForFile(this, "$packageName.fp", f)
             val i = Intent(Intent.ACTION_SEND).apply {
                 type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 putExtra(Intent.EXTRA_STREAM, uri)
@@ -805,6 +807,51 @@ class AdminActivity : FxActivity() {
             startActivity(Intent.createChooser(i, "احفظ أو ابعت الإكسيل"))
         } catch (_: Exception) { toast("مش قادر أصدّر الملف") }
     }
+
+    /* مكوّنات بنفس روح شاشة «إدارة الفرق»: كحلي/دهبي + كروت شفافة */
+    private fun regDarkCard(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = rounded(0x22FFFFFF.toInt(), 20, 1, 0x60C9A227.toInt())
+        elevation = dpf(8)
+        setPadding(dp(14), dp(13), dp(14), dp(13))
+    }
+
+    private fun regSectionRow(icon: String, title: String, count: Int, tint: Int): View {
+        val r = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = rounded(tint, 99, 1, 0x40C9A227.toInt())
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+        }
+        r.addView(ico(icon, Color.WHITE, 2.3f), lp(w = dp(18), h = dp(18), l = 8))
+        r.addView(tv(title, 13.5f, true, Color.WHITE), lp(w = 0, weight = 1f))
+        r.addView(tv("" + count, 13f, true, C.GOLDL).apply {
+            background = circle(0x30C9A227.toInt(), 1, 0x60C9A227.toInt()); gravity = Gravity.CENTER
+            minWidth = dp(30); minHeight = dp(30)
+        }, lp(w = dp(30), h = dp(30)))
+        return r
+    }
+
+    private fun regStatCell(icon: String, num: Int, label: String): View {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            background = rounded(0x1AFFFFFF.toInt(), 18, 1, 0x40C9A227.toInt())
+            setPadding(dp(6), dp(10), dp(6), dp(10))
+        }
+        c.addView(ico(icon, C.GOLDL, 2.1f), lp(w = dp(24), h = dp(24)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL })
+        c.addView(tv("" + num, 18f, true, Color.WHITE).apply { gravity = Gravity.CENTER }, lp(w = M, t = 5))
+        c.addView(tv(label, 10.5f, false, C.CREAM).apply { gravity = Gravity.CENTER }, lp(w = M, t = 1))
+        return c
+    }
+
+    private fun stageChip(label: String, on: Boolean, click: () -> Unit): View =
+        tv(label, 12.5f, true, if (on) C.NAVYD else Color.WHITE).apply {
+            gravity = Gravity.CENTER; maxLines = 1; isSingleLine = true
+            background = rounded(if (on) C.GOLD else 0x22FFFFFF.toInt(), 99, 1,
+                if (on) C.GOLD else 0x40C9A227.toInt())
+            setPadding(dp(16), dp(9), dp(16), dp(9))
+            setOnClickListener { click() }; pressScale()
+        }
 
     private fun renderTeams() {
         val box = boxes["teams"] ?: return
@@ -820,109 +867,166 @@ class AdminActivity : FxActivity() {
         val pending = regs.count { !it.applied && !it.rejected }
         val approved = regs.count { it.applied }
 
-        val tools = glassCard()
-        tools.addView(sectionHeader("🏆", "الفرق والبيانات",
-            "اختار المرحلة، أو سيبها على «كل المراحل» عشان تشوف كل حاجة"), lp(w = M))
-        val spin = Spinner(this).apply {
-            val labels = listOf("كل المراحل") + stages
-            adapter = ArrayAdapter(this@AdminActivity, android.R.layout.simple_spinner_dropdown_item, labels)
-            setSelection(if (teamStageFilter.isBlank()) 0 else
-                (stages.indexOf(teamStageFilter) + 1).coerceAtLeast(0))
-            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onNothingSelected(p: android.widget.AdapterView<*>) {}
-                override fun onItemSelected(p: android.widget.AdapterView<*>, v: View?, pos: Int, id: Long) {
-                    val picked = if (pos == 0) "" else stages.getOrNull(pos - 1).orEmpty()
-                    if (picked != teamStageFilter) { teamStageFilter = picked; renderTeams() }
-                }
-            }
+        /* ═══ لوحة الأدوات ═══ */
+        val tools = regDarkCard()
+        tools.addView(regSectionRow("trophy", "الفرق والبيانات", groups.size, 0x332E8B57.toInt()), lp(w = M))
+
+        val stageRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val stageScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
+            layoutDirection = View.LAYOUT_DIRECTION_RTL; clipToPadding = false
         }
-        tools.addView(spin, lp(w = M, t = 10))
+        stageScroll.addView(stageRow, FrameLayout.LayoutParams(M, M))
+        val labels = listOf("كل المراحل") + stages
+        labels.forEach { label ->
+            val picked = if (label == "كل المراحل") "" else label
+            stageRow.addView(stageChip(label, picked == teamStageFilter) {
+                if (picked != teamStageFilter) { teamStageFilter = picked; renderTeams() }
+            }, lp(w = W, h = W, l = 4, r = 4))
+        }
+        tools.addView(stageScroll, lp(w = M, t = 12))
 
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(chipBtn("📗 إكسيل المرحلة", bg = C.GOLD, fg = C.NAVYD) {
-            exportRegs(teamStageFilter)
-        }, lp(w = 0, weight = 1f, l = 2, r = 2))
-        row1.addView(chipBtn("📗 كل البيانات", bg = 0x332E8B57.toInt(), fg = Color.WHITE) {
-            exportRegs("")
-        }, lp(w = 0, weight = 1f, l = 2, r = 2))
-        row1.addView(btn("👁 بيانات", bg = C.SELBG, fg = C.NAVY, r = 12) {
+        val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        stats.addView(regStatCell("users", groups.size, "فرق المرحلة"), lp(w = 0, weight = 1f, l = 3, r = 3))
+        stats.addView(regStatCell("bolt", pending, "بانتظار"), lp(w = 0, weight = 1f, l = 3, r = 3))
+        stats.addView(regStatCell("trophy", approved, "معتمدة"), lp(w = 0, weight = 1f, l = 3, r = 3))
+        tools.addView(stats, lp(w = M, t = 12))
+        stats.post { stats.entrance(60L, 16f) }
+
+        val acts1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        acts1.addView(chipBtn("📗 إكسيل المرحلة", bg = 0x33FFFFFF.toInt(), fg = C.GOLDL) {
+            exportRegs(teamStageFilter) }, lp(w = 0, weight = 1f, l = 3, r = 3))
+        acts1.addView(chipBtn("📗 كل البيانات", bg = 0x33FFFFFF.toInt(), fg = C.GOLDL) {
+            exportRegs("") }, lp(w = 0, weight = 1f, l = 3, r = 3))
+        acts1.addView(chipBtn("👁 بيانات", bg = C.GOLD, fg = C.NAVYD) {
             startActivity(Intent(this, RegDataActivity::class.java).putExtra("stage", teamStageFilter))
-        }, lp(w = 0, weight = 1f, l = 2, r = 2))
-        tools.addView(row1, lp(w = M, t = 10))
+        }, lp(w = 0, weight = 1f, l = 3, r = 3))
+        tools.addView(acts1, lp(w = M, t = 11))
 
-        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row2.addView(chipBtn("📋 انسخ اللينك", bg = C.SELBG, fg = C.NAVY) { copyRegLink() },
-            lp(w = 0, weight = 1f, l = 2, r = 2))
-        row2.addView(chipBtn("📤 ابعت اللينك", bg = 0x22FFFFFF.toInt(), fg = C.NAVY) { shareRegLink() },
-            lp(w = 0, weight = 1f, l = 2, r = 2))
-        tools.addView(row2, lp(w = M, t = 8))
-        tools.addView(tv(Cloud.regUrl(this), 10.5f, false, C.GREY).apply {
+        val acts2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        acts2.addView(chipBtn("📋 انسخ اللينك", bg = 0x22FFFFFF.toInt(), fg = Color.WHITE) { copyRegLink() },
+            lp(w = 0, weight = 1f, l = 3, r = 3))
+        acts2.addView(chipBtn("📤 ابعت اللينك", bg = 0x22FFFFFF.toInt(), fg = Color.WHITE) { shareRegLink() },
+            lp(w = 0, weight = 1f, l = 3, r = 3))
+        tools.addView(acts2, lp(w = M, t = 8))
+        tools.addView(tv(Cloud.regUrl(this), 10.5f, false, 0xBBF7EFDC.toInt()).apply {
             textDirection = View.TEXT_DIRECTION_LTR; gravity = Gravity.CENTER
             setTextIsSelectable(true)
         }, lp(w = M, t = 8))
+        tools.entrance(0L, 20f)
         box.addView(tools, lp(w = M, b = 12))
 
-        val list = glassCard()
-        list.addView(sectionHeader("👥", if (teamStageFilter.isBlank()) "كل الفرق"
-        else "فرق " + teamStageFilter,
-            if (pending > 0) "$pending بانتظار الاعتماد • $approved مخدوم معتمد"
-            else if (approved > 0) "$approved مخدوم معتمد — الفرق ظاهرة في البرنامج"
-            else "أول ما مخدوم يسجل هتلاقي فريقه هنا"), lp(w = M))
-        if (groups.isEmpty()) {
-            list.addView(emptyCard("📭", "لسه مفيش تسجيلات",
-                "اعمل Share للينك، والبيانات هتنزل هنا لوحدها"), lp(w = M, t = 10))
-        } else groups.forEach { g ->
-            list.addView(teamRow(g.copy(regs = g.regs.filter {
-                teamStageFilter.isBlank() || Store.canonicalStageName(it.ageStage) == teamStageFilter
-            })), lp(w = M, t = 9))
+        /* ═══ القايمة ═══ */
+        val fresh = groups.filter { it.pending > 0 }
+        val done = groups.filter { it.pending == 0 && it.approved }
+        val rejected = groups.filter { !it.approved && it.rejectedAll }
+        fun addSection(icon: String, title: String, tint: Int, list: List<RegistrationStore.TeamGroup>) {
+            if (list.isEmpty()) return
+            box.addView(regSectionRow(icon, title, list.size, tint), lp(w = M, t = 6))
+            list.forEachIndexed { i, g -> box.addView(regTeamRow(g), lp(w = M, t = 8)) }
         }
-        box.addView(list, lp(w = M))
+        addSection("bolt", "جديدة بانتظار الاعتماد", 0xFFC9A227.toInt(), fresh)
+        addSection("trophy", "معتمدة — ظاهرة في البرنامج", 0xFF2E8B57.toInt(), done)
+        addSection("x", "مرفوضة", 0xFFB03A2E.toInt(), rejected)
+
+        if (groups.isEmpty()) {
+            val empty = regDarkCard()
+            empty.gravity = Gravity.CENTER
+            empty.addView(ico("users", C.GOLDL, 1.9f), lp(w = dp(44), h = dp(44)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL })
+            empty.addView(tv("لسه مفيش فرق مسجلة", 17f, true, Color.WHITE).apply {
+                gravity = Gravity.CENTER }, lp(w = M, t = 8))
+            empty.addView(tv("اعمل Share للينك، والبيانات هتنزل هنا لوحدها من غير أي إعداد",
+                12f, false, C.CREAM).apply { gravity = Gravity.CENTER }, lp(w = M, t = 4))
+            empty.entrance(120L, 26f)
+            box.addView(empty, lp(w = M, t = 8))
+        } else {
+            box.addView(tv("اضغط «تفاصيل» في أي فريق عشان تشوف الليدر والمخدومين وتليفوناتهم",
+                10.5f, false, 0x99F7EFDC.toInt()).apply { gravity = Gravity.CENTER }, lp(w = M, t = 16))
+        }
     }
 
-    private fun teamRow(g: RegistrationStore.TeamGroup): View {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = rounded(0xFAFFFFFF.toInt(), 16, 1,
-                if (g.approved) 0x663C8B57.toInt() else 0x66C9A227.toInt())
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+    private fun regTeamRow(g: RegistrationStore.TeamGroup): View {
+        val card = regDarkCard().apply {
+            background = rounded(0x22FFFFFF.toInt(), 18, 1,
+                if (g.pending > 0) 0x66C9A227.toInt() else 0x403C8B57.toInt())
         }
-        val top = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        val detail = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; visibility = View.GONE
+            background = rounded(0x14FFFFFF.toInt(), 12); setPadding(dp(10), dp(8), dp(10), dp(8))
         }
-        top.addView(tv(g.team.trim().take(1).ifBlank { "ف" }, 16f, true, Color.WHITE).apply {
-            gravity = Gravity.CENTER
-            background = circle(if (g.approved) 0xFF2E8B57.toInt() else 0xFF2A62C9.toInt())
-        }, lp(w = dp(38), h = dp(38), r = 8))
+
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(avatar(g.team.trim().take(1).ifBlank { "ف" }, colorFor(g.team), 44), lp(w = dp(44), h = dp(44), l = 10))
         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        info.addView(tv(g.team, 14f, true, C.NAVY), lp(w = M))
-        info.addView(tv((g.stage.ifBlank { "بدون مرحلة" }) + " • " + g.regs.size + " مخدوم",
-            11f, false, C.GREY), lp(w = M, t = 1))
-        top.addView(info, lp(w = 0, weight = 1f, l = 8))
-        val (st, bg, fg) = when {
-            g.approved -> Triple("معتمد", 0xFFE3F4E9.toInt(), C.OK)
-            g.rejectedAll -> Triple("مرفوض", 0xFFFBE7E5.toInt(), C.RED)
-            else -> Triple("جديد", 0xFFFDF4D8.toInt(), C.GOLDD)
+        info.addView(tv(g.team.ifBlank { "بدون فريق" }, 15.5f, true, Color.WHITE).apply { maxLines = 1 }, lp(w = M))
+        info.addView(tv("🏷 " + (g.stage.ifBlank { "بدون مرحلة" }), 10.5f, false, C.GOLDL).apply { maxLines = 1 }, lp(w = M, t = 1))
+        val status = when {
+            g.pending > 0 -> Triple("جديد", 0xFFC9A227.toInt(), C.NAVYD)
+            g.approved -> Triple("معتمد", 0xFF2E8B57.toInt(), Color.WHITE)
+            else -> Triple("مرفوض", 0xFFB03A2E.toInt(), Color.WHITE)
         }
-        top.addView(tv(st, 9.5f, true, fg).apply {
-            background = rounded(bg, 99); setPadding(dp(7), dp(3), dp(7), dp(3))
-        })
-        row.addView(top, lp(w = M))
+        val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        line.addView(tv(status.first, 10f, true, status.third).apply {
+            background = rounded(status.second, 99); setPadding(dp(8), dp(2), dp(8), dp(3))
+        }, lp(w = W, r = 6))
+        line.addView(tv("لعب " + g.regs.size + " تسجيل • " + g.pending + " بانتظار",
+            10.5f, false, 0xBBF7EFDC.toInt()), lp(w = W))
+        info.addView(line, lp(w = M, t = 3))
+        top.addView(info, lp(w = 0, weight = 1f))
+
+        top.addView(tv("تفاصيل", 10f, true, C.GOLDL).apply {
+            background = rounded(0x22FFFFFF.toInt(), 99, 1, 0x40C9A227.toInt())
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            setOnClickListener {
+                val show = detail.visibility == View.GONE
+                detail.visibility = if (show) View.VISIBLE else View.GONE
+                if (show) detail.entrance(0L, 14f)
+            }
+            pressScale()
+        }, lp(w = W, l = 6))
+        if (g.pending > 0)
+            top.addView(tv("اعتماد", 10f, true, C.NAVYD).apply {
+                background = rounded(C.GOLD, 99); setPadding(dp(10), dp(4), dp(10), dp(4))
+                setOnClickListener { approveTeamFromTab(g) }; pressScale()
+            }, lp(w = W, l = 6))
+        card.addView(top)
 
         val leader = g.regs.firstNotNullOfOrNull { it.leaderName.trim().takeIf { n -> n.isNotBlank() } }
-        if (leader != null) row.addView(tv("👑 " + leader, 10.5f, false, C.GREY), lp(w = M, t = 5))
-        val brief = g.regs.take(4).joinToString(" • ") { r ->
-            r.name.trim().ifBlank { "مخدوم" } + (if (r.phone.isNotBlank()) " (${r.phone})" else "")
+        if (leader != null) {
+            val lr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            lr.addView(tv("ليدر: " + leader, 12f, true, Color.WHITE), lp(w = 0, weight = 1f))
+            val phone = g.regs.firstNotNullOfOrNull { r ->
+                r.phone.trim().takeIf { p -> p.isNotBlank() && r.leaderName.trim().isNotBlank() }
+            }.orEmpty()
+            if (phone.isNotBlank()) lr.addView(tv(phone, 11.5f, false, C.GOLDL).apply {
+                textDirection = View.TEXT_DIRECTION_LTR
+                setOnClickListener {
+                    try { startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + phone.filter { it.isDigit() || it == '+' }))) }
+                    catch (_: Exception) { toast("مفيش تطبيق اتصال") }
+                }
+            }, lp(w = W, l = 8))
+            card.addView(lr, lp(w = M, t = 7))
         }
-        row.addView(tv(brief, 11f, false, C.INK).apply { setLineSpacing(0f, 1.3f) }, lp(w = M, t = 4))
-        if (g.regs.size > 4)
-            row.addView(tv("+ " + (g.regs.size - 4) + " مخدومين — اضغط «بيانات» فوق",
-                10f, false, C.GREY), lp(w = M, t = 2))
 
-        if (g.pending > 0)
-            row.addView(chipBtn("✅ اعتماد الفريق", bg = C.GOLD, fg = C.NAVYD) {
-                approveTeamFromTab(g)
-            }, lp(w = M, t = 8))
-        return row
+        /*═══ التفاصيل: نفس بيانات ملف الإكسيل ═══*/
+        detail.addView(tv("المرحلة: " + g.stage.ifBlank { "—" }, 11f, true, C.GOLDL), lp(w = M))
+        if (leader != null) detail.addView(tv("الليدر: " + leader, 11.5f, true, Color.WHITE), lp(w = M, t = 4))
+        val fmt = java.text.SimpleDateFormat("d/M/yyyy", java.util.Locale.US)
+        g.regs.forEachIndexed { i, r ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(5), 0, dp(5)) }
+            row.addView(tv((i + 1).toString() + ". " + r.name.ifBlank { "بدون اسم" }, 12f, true, Color.WHITE), lp(w = M))
+            val bits = ArrayList<String>()
+            if (r.phone.isNotBlank()) bits.add("📞 " + r.phone)
+            if (r.relation.isNotBlank()) bits.add("🔗 " + r.relation)
+            val st = when { r.applied -> "معتمد"; r.rejected -> "مرفوض"; else -> "بانتظار" }
+            bits.add(st)
+            if (r.createdAt > 0) bits.add(fmt.format(java.util.Date(r.createdAt)))
+            row.addView(tv(bits.joinToString("   •   "), 10.5f, false, C.CREAM), lp(w = M, t = 1))
+            detail.addView(row, lp(w = M))
+        }
+        card.addView(detail, lp(w = M, t = 8))
+        return card
     }
 
     private fun approveTeamFromTab(g: RegistrationStore.TeamGroup) {
