@@ -2,6 +2,7 @@ package com.church.quiz.admin
 
 import android.app.Activity
 import android.app.Dialog
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -29,8 +30,8 @@ class AdminActivity : FxActivity() {
     private val tabBtns = HashMap<String, LinearLayout>()
     private val tabIcons = HashMap<String, IconView>()
     private val tabLabels = HashMap<String, TextView>()
-    private val tabIcoKind = mapOf("home" to "home", "servants" to "users", "admins" to "crown",
-        "stages" to "trophy", "inbox" to "list", "subjects" to "sliders")
+    private val tabIcoKind = mapOf("home" to "home", "servants" to "users", "teams" to "users",
+        "admins" to "crown", "stages" to "trophy", "inbox" to "list", "subjects" to "sliders")
     private lateinit var tabsRow: LinearLayout
     private lateinit var flip: FrameLayout
     private var servantQuery = ""
@@ -50,6 +51,7 @@ class AdminActivity : FxActivity() {
     private val ALLTABS = listOf(
         "home" to Pair("الرئيسية", null),
         "servants" to Pair("الخدام", "servants"),
+        "teams" to Pair("الفرق", "regs"),
         "admins" to Pair("الأدمنات", null),
         "stages" to Pair("المراحل", "stages"),
         "inbox" to Pair("الماتشات", "import"),
@@ -143,6 +145,8 @@ class AdminActivity : FxActivity() {
         }
 
         buildTabs(); selectFirst(); renderAll()
+        /* فتح مباشر من إشعار «تسجيل جديد» أو من أي مكان بيبعت tab=teams */
+        if (intent?.getStringExtra("tab") == "teams" && tabBtns.containsKey("teams")) selectTab("teams")
         backupBar = statsRow
         backupOwner = false
         startAutoBackup()
@@ -709,6 +713,7 @@ class AdminActivity : FxActivity() {
             }
         }
         if (k == "home") renderHome()
+        if (k == "teams") { renderTeams(); pullRegsNow(false) }
         if (changed) panes[k]?.entrance(0L, 22f)
     }
 
@@ -718,6 +723,8 @@ class AdminActivity : FxActivity() {
         /* بعد الرجوع من استيراد الأسئلة — تتحدث الأرقام والقوائم */
         Cloud.autoAdmin(this, false) { n ->
             toast("وصلت أسئلة جديدة من الخدام (" + n + " ملف)"); renderAll() }
+        /* سحب فوري لتسجيلات المخدومين عند فتح اللوحة — الإشعار بيوصل بياناته على طول */
+        pullRegsNow(false)
         if (resumedOnce) renderAll() else {
             resumedOnce = true
             if (Store.settings.pin == "1234" || Store.admins.any { it.pin == "2468" })
@@ -738,10 +745,181 @@ class AdminActivity : FxActivity() {
         refreshStats()
         renderHome()
         renderServants()
+        renderTeams()
         if (Store.isRoot()) renderAdmins()
         renderStages()
         if (Store.can("import")) renderInbox()
         renderSubjects()
+    }
+
+    /* ================= تبويب الفرق ================= */
+    private fun pullRegsNow(manual: Boolean) {
+        if (!Store.isAdminSession() || !Store.can("regs")) return
+        if (Cloud.regKey(this).isBlank()) {
+            if (manual) toast("اكتب «المفتاح السري» الأول عشان التسجيلات تنزل 🔑")
+            return
+        }
+        Cloud.pullRegistrations(this, manual) { n, err ->
+            if (isFinishing) return@pullRegistrations
+            if (err.isNotBlank()) {
+                if (manual) { toast(err); Sfx.wrong() }
+                return@pullRegistrations
+            }
+            if (n > 0) {
+                renderTeams(); renderHome(); refreshStats()
+                if (manual) { Sfx.go(); toast("وصل $n تسجيل جديد 📝 — بياناته في الإشعارات") }
+            }
+        }
+    }
+
+    private fun renderTeams() {
+        val box = boxes["teams"] ?: return
+        box.removeAllViews()
+        val regs = RegistrationStore.all(this)
+        val groups = RegistrationStore.teamGroups(this)
+        val pending = regs.count { !it.applied && !it.rejected }
+        val approved = regs.count { it.applied }
+
+        val card = glassCard()
+        card.addView(sectionHeader("📝", "تسجيل المخدومين",
+            "اللي بيسجّل من اللينك/QR مخدوم — اعتمد الفريق عشان يظهر في البرنامج"), lp(w = M))
+        card.addView(tv(Cloud.regUrl(this), 12.5f, true, C.NAVY).apply {
+            textDirection = View.TEXT_DIRECTION_LTR; gravity = Gravity.CENTER
+            setTextIsSelectable(true)
+            background = rounded(0xFFF3F6FC.toInt(), 12, 1, C.LINE)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }, lp(w = M, t = 8))
+        val linkRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        linkRow.addView(chipBtn("📋 نسخ اللينك", bg = C.SELBG, fg = C.NAVY) {
+            try {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("رابط التسجيل", Cloud.regUrl(this)))
+                Sfx.go(); toast("اتنسخ اللينك ✅")
+            } catch (_: Exception) { toast("مش قادر أنسخ — انسخ اللينك يدوي") }
+        }, lp(w = 0, weight = 1f, l = 2, r = 2))
+        linkRow.addView(chipBtn("📤 مشاركة", bg = 0x332E8B57.toInt(), fg = Color.WHITE) {
+            shareText("سجّل بياناتك كمخدوم: " + Cloud.regUrl(this))
+        }, lp(w = 0, weight = 1f, l = 2, r = 2))
+        card.addView(linkRow, lp(w = M, t = 10))
+
+        val keyOk = Cloud.regKey(this).isNotBlank()
+        card.addView(tv(if (keyOk) "🔑 المفتاح السري متسجّل ✅"
+        else "🔑 لسه ما كتبتش المفتاح السري — التسجيلات مش هتنزل هنا",
+            11.5f, true, if (keyOk) C.OK else C.RED), lp(w = M, t = 9))
+        val keyRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        keyRow.addView(chipBtn("🔑 المفتاح السري", bg = C.SELBG, fg = C.NAVY) {
+            textDialog("مفتاح الأدمن السري", "نفس المفتاح اللي في Supabase", Cloud.regKey(this), "حفظ") { v ->
+                Cloud.setRegKey(this, v)
+                renderTeams()
+                pullRegsNow(true)
+            }
+        }, lp(w = 0, weight = 1f, l = 2, r = 2))
+        keyRow.addView(chipBtn("🔄 سحب الآن", bg = C.GOLD, fg = C.NAVYD) { pullRegsNow(true) },
+            lp(w = 0, weight = 1f, l = 2, r = 2))
+        card.addView(keyRow, lp(w = M, t = 8))
+        card.addView(btn("فتح شاشة التسجيل والـ QR", bg = C.GOLD, fg = C.NAVYD, r = 14) {
+            startActivity(Intent(this, RegistrationActivity::class.java))
+        }, lp(w = M, t = 10))
+        box.addView(card, lp(w = M, b = 12))
+
+        val list = glassCard()
+        list.addView(sectionHeader("🏆", "الفرق المسجلة",
+            if (pending > 0) "$pending بانتظار الاعتماد • $approved مخدوم معتمد"
+            else if (approved > 0) "$approved مخدوم معتمد — الفرق ظاهرة في البرنامج"
+            else "أول ما مخدوم يسجل هتلاقي فريقه هنا"), lp(w = M))
+        if (groups.isEmpty()) {
+            list.addView(emptyCard("📭", "لسه مفيش تسجيلات",
+                "افتح اللينك اللي فوق أو اعمل سحب يدوي بعد كتابة المفتاح"), lp(w = M, t = 10))
+        } else groups.forEach { g -> list.addView(teamRow(g), lp(w = M, t = 9)) }
+        box.addView(list, lp(w = M))
+    }
+
+    private fun teamRow(g: RegistrationStore.TeamGroup): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(0xFAFFFFFF.toInt(), 16, 1,
+                if (g.approved) 0x663C8B57.toInt() else 0x66C9A227.toInt())
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        }
+        top.addView(tv(g.team.trim().take(1).ifBlank { "ف" }, 16f, true, Color.WHITE).apply {
+            gravity = Gravity.CENTER
+            background = circle(if (g.approved) 0xFF2E8B57.toInt() else 0xFF2A62C9.toInt())
+        }, lp(w = dp(38), h = dp(38), r = 8))
+        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        info.addView(tv(g.team, 14f, true, C.NAVY), lp(w = M))
+        info.addView(tv((g.stage.ifBlank { "بدون مرحلة" }) + " • " + g.regs.size + " مخدوم",
+            11f, false, C.GREY), lp(w = M, t = 1))
+        top.addView(info, lp(w = 0, weight = 1f, l = 8))
+        val (st, bg, fg) = when {
+            g.approved -> Triple("معتمد", 0xFFE3F4E9.toInt(), C.OK)
+            g.rejectedAll -> Triple("مرفوض", 0xFFFBE7E5.toInt(), C.RED)
+            else -> Triple("جديد", 0xFFFDF4D8.toInt(), C.GOLDD)
+        }
+        top.addView(tv(st, 9.5f, true, fg).apply {
+            background = rounded(bg, 99); setPadding(dp(7), dp(3), dp(7), dp(3))
+        })
+        row.addView(top, lp(w = M))
+
+        val leader = g.regs.firstNotNullOfOrNull { it.leaderName.trim().takeIf { n -> n.isNotBlank() } }
+        if (leader != null) row.addView(tv("👑 " + leader, 10.5f, false, C.GREY), lp(w = M, t = 5))
+        val brief = g.regs.take(3).joinToString(" • ") { r ->
+            r.name.trim().ifBlank { "مخدوم" } + (if (r.phone.isNotBlank()) " (${r.phone})" else "")
+        }
+        row.addView(tv(brief, 11f, false, C.INK).apply { setLineSpacing(0f, 1.3f) }, lp(w = M, t = 4))
+        if (g.regs.size > 3)
+            row.addView(tv("+ " + (g.regs.size - 3) + " مخدومين كمان — اضغط تفاصيل",
+                10f, false, C.GREY), lp(w = M, t = 2))
+
+        val acts = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        acts.addView(chipBtn("👁 تفاصيل", bg = C.SELBG, fg = C.NAVY) { teamDetailsSheet(g) },
+            lp(w = 0, weight = 1f, l = 2, r = 2))
+        acts.addView(chipBtn("📝 شاشة التسجيل", bg = 0x22FFFFFF.toInt(), fg = C.NAVY) {
+            startActivity(Intent(this, RegistrationActivity::class.java))
+        }, lp(w = 0, weight = 1f, l = 2, r = 2))
+        if (g.pending > 0)
+            acts.addView(chipBtn("✅ اعتماد", bg = C.GOLD, fg = C.NAVYD) { approveTeamFromTab(g) },
+                lp(w = 0, weight = 1f, l = 2, r = 2))
+        row.addView(acts, lp(w = M, t = 8))
+        return row
+    }
+
+    private fun teamDetailsSheet(g: RegistrationStore.TeamGroup) {
+        val body = buildString {
+            append("الفريق: ").append(g.team).append("\nالمرحلة: ")
+                .append(g.stage.ifBlank { "بدون مرحلة" }).append("\n\n")
+            g.regs.forEachIndexed { i, r ->
+                if (i > 0) append("\n\n")
+                append("• ").append(r.name.ifBlank { "بدون اسم" })
+                if (r.phone.isNotBlank()) append("\n📞 ").append(r.phone)
+                if (r.relation.isNotBlank()) append(" • ").append(r.relation)
+                if (r.leaderName.isNotBlank()) append("\n👑 ").append(r.leaderName)
+                append("\n").append(if (r.applied) "معتمد" else if (r.rejected) "مرفوض" else "بانتظار الاعتماد")
+            }
+        }
+        val sv = ScrollView(this).apply {
+            addView(tv(body, 13f, false, C.INK).apply {
+                setLineSpacing(0f, 1.35f); setPadding(dp(6), dp(4), dp(6), dp(4))
+            })
+        }
+        val b = android.app.AlertDialog.Builder(this)
+            .setTitle(g.team + " • " + g.regs.size + " مخدوم")
+            .setView(sv)
+            .setNegativeButton("إغلاق", null)
+        if (g.pending > 0) b.setPositiveButton("✅ اعتماد الفريق") { _, _ -> approveTeamFromTab(g) }
+        b.show()
+    }
+
+    private fun approveTeamFromTab(g: RegistrationStore.TeamGroup) {
+        val n = RegistrationStore.approveTeam(this, g.team, g.stage)
+        if (n <= 0) { toast("مفيش تسجيلات جديدة للاعتماد"); Sfx.wrong(); return }
+        Sfx.go()
+        toast("اتعتمد فريق " + g.team + " (" + n + " مخدوم) ✅")
+        NotifStore.add(this, "فريق اتاعتمد",
+            g.team + " • " + g.stage.ifBlank { "بدون مرحلة" }, "team", "teams")
+        refreshStats(); renderHome(); renderTeams()
     }
 
     /* ================= الرئيسية ================= */
@@ -947,10 +1125,15 @@ class AdminActivity : FxActivity() {
             tc.addView(chipBtn("إدارة الفرق ودرجاتها ‹", bg = C.GOLD, fg = C.NAVYD) {
                 startActivity(Intent(this, TeamsActivity::class.java))
             }, lp(w = M))
-            if (Store.can("regs"))
-                tc.addView(chipBtn("📝  التسجيل الذاتي والـ QR", bg = 0x332E8B57.toInt(), fg = Color.WHITE) {
+            if (Store.can("regs")) {
+                tc.addView(chipBtn("📝  تسجيل المخدومين والـ QR", bg = 0x332E8B57.toInt(), fg = Color.WHITE) {
                     startActivity(Intent(this, RegistrationActivity::class.java))
                 }, lp(w = M, t = 6))
+                if (tabBtns.containsKey("teams"))
+                    tc.addView(chipBtn("👥  افتح تبويب الفرق", bg = 0x22FFFFFF.toInt(), fg = Color.WHITE) {
+                        selectTab("teams")
+                    }, lp(w = M, t = 6))
+            }
             box.addView(tc, lp(b = 14))
             tc.entrance(160L, 30f)
         }

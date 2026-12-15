@@ -35,6 +35,7 @@ class RegistrationActivity : FxActivity() {
     private val REQ_CSV = 5182
     private lateinit var col: LinearLayout
     private lateinit var sc: ScrollView
+    private var warnedNoKey = false
 
     /** بيتنادى من Cloud لما توصل تسجيلات جديدة */
     fun refresh() { if (!isFinishing) paint() }
@@ -69,8 +70,15 @@ class RegistrationActivity : FxActivity() {
         super.onResume()
         if (!::col.isInitialized) return
         paint()
-        if (Cloud.regKey(this).isNotBlank()) Cloud.pullRegistrations(this, false) { n, _ ->
-            if (n > 0 && !isFinishing) { toast("وصل " + n + " تسجيل جديد 📝"); paint() }
+        if (Cloud.regKey(this).isBlank()) {
+            /* مفيش مفتاح = مفيش سحب خالص — لازم ننبه بدل ما التسجيلات تفضل مستخبية */
+            if (!warnedNoKey) { warnedNoKey = true; toast("اكتب «المفتاح السري» الأول عشان التسجيلات تنزل هنا 🔑") }
+            return
+        }
+        Cloud.pullRegistrations(this, false) { n, err ->
+            if (isFinishing) return@pullRegistrations
+            if (err.isNotBlank()) { toast(err); Sfx.wrong() }
+            else if (n > 0) { toast("وصل " + n + " تسجيل جديد 📝"); paint() }
         }
     }
 
@@ -169,8 +177,14 @@ class RegistrationActivity : FxActivity() {
             }
         }, lp(w = 0, weight = 1f, l = 4))
         crow.addView(chipBtn("🔑 المفتاح السري", bg = 0x22FFFFFF.toInt(), fg = Color.WHITE) {
-            askText("مفتاح الأدمن السري", "نفس المفتاح اللي كتبته في SQL", "") { v ->
+            askText("مفتاح الأدمن السري", "نفس المفتاح اللي كتبته في SQL", Cloud.regKey(this)) { v ->
                 Cloud.setRegKey(this, v); paint()
+                if (v.isNotBlank()) Cloud.pullRegistrations(this, true) { n, err ->
+                    if (isFinishing) return@pullRegistrations
+                    if (err.isNotBlank()) { toast(err); Sfx.wrong() }
+                    else { Sfx.go(); toast(if (n > 0) "تم — نزل $n تسجيل جديد ✅" else "المفتاح اتسجّل — مفيش تسجيلات جديدة") }
+                    paint()
+                }
             }
         }, lp(w = 0, weight = 1f, l = 4))
         onl.addView(crow, lp(w = M, t = 10))

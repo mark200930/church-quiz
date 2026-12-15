@@ -195,6 +195,24 @@ object SyncPackage {
             for (i in 0 until ca.length()) newSections.add(SectionDef.fromJson(ca.getJSONObject(i)))
         } catch (_: Exception) { return Result(false, "الملف غير مكتمل") }
         if (newStages.isEmpty() || newSections.isEmpty()) return Result(false, "الملف لا يحتوي مراحل أو فقرات")
+        /* ✨ أسماء المراحل الرسمية — حتى لو الملف القديم فيه «ماتشات ابتدائي» وغيرها */
+        val keepStages = LinkedHashMap<String, StageDef>()
+        val remap = HashMap<String, String>()
+        newStages.forEach { st ->
+            st.name = Store.canonicalStageName(st.name)
+            val first = keepStages[st.name.trim()]
+            if (first == null) keepStages[st.name.trim()] = st else remap[st.id] = first.id
+        }
+        if (remap.isNotEmpty()) {
+            for (i in newMatches.indices) {
+                val m = newMatches[i]
+                val to = remap[m.stageId] ?: continue
+                newMatches[i] = MatchDef(m.id, to, m.name).apply { teamR = m.teamR; teamL = m.teamL }
+            }
+            Store.entries.forEach { e -> e.questions.forEach { q -> remap[q.stageId]?.let { q.stageId = it } } }
+        }
+        newStages.removeAll { remap.containsKey(it.id) }
+        if (newStages.isEmpty()) return Result(false, "الملف لا يحتوي مراحل صالحة")
         val st = Store.settings
         st.compName = s.optString("compName", st.compName)
         st.seasonName = s.optString("season", st.seasonName)

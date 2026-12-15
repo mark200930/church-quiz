@@ -77,7 +77,7 @@ object Cloud {
     /** رفع صف/تحديث عبر RPC آمن (بيحتاج admin_key من Supabase) */
     fun pushSecure(ctx: Context, id: String, kind: String, payload: String, cb: (Boolean, String) -> Unit) {
         val key = regKey(ctx)
-        if (key.isBlank()) { cb(false, "اكتب مفتاح الأدمن السري الأول (الفرق ← تسجيل الفرق أونلاين)"); return }
+        if (key.isBlank()) { cb(false, "اكتب مفتاح الأدمن السري الأول (تبويب الفرق ← المفتاح السري)"); return }
         val body = JSONObject().put("p_key", key).put("p_id", id).put("p_kind", kind)
             .put("p_payload", payload).put("p_updated", System.currentTimeMillis()).toString()
         rpc("mqs_put", body) { arr, err -> cb(arr != null, err) }
@@ -123,7 +123,7 @@ object Cloud {
                     if (fresh.isNotEmpty()) notifyNewRegs(ctx, fresh)
                 } else {
                     err = when (code) {
-                        400, 401, 403 -> "مفتاح الاستلام غلط"
+                        400, 401, 403 -> "المفتاح السري غلط — اكتب نفس المفتاح اللي في Supabase من زر «🔑 المفتاح السري»"
                         404 -> "شغّل ملف SQL بتاع التسجيل في Supabase الأول"
                         else -> "خطأ " + code
                     }
@@ -141,17 +141,34 @@ object Cloud {
 
     /* ═════════════════ 🔔 الإشعارات ═════════════════ */
 
-    /** تنبيه الأدمن بتسجيلات المخدومين الجديدة — إشعار واحد لكل فريق */
+    /** تنبيه الأدمن بتسجيلات المخدومين الجديدة — إشعار واحد لكل فريق وببيانات المخدومين جوه الإشعار */
     fun notifyNewRegs(ctx: Context, fresh: List<RegistrationStore.Reg>) {
         if (fresh.isEmpty()) return
-        val groups = fresh.groupBy { it.teamName.trim().ifBlank { it.name.trim() } }
-        groups.forEach { (team, list) ->
-            val stage = list.firstOrNull()?.ageStage.orEmpty().trim()
+        /* فريق بنفس الاسم في مرحلتين مختلفين = كارتين منفصلين */
+        val groups = fresh.groupBy {
+            it.teamName.trim().ifBlank { it.name.trim() } + "\u0001" + it.ageStage.trim()
+        }
+        groups.forEach { (key, list) ->
+            val parts = key.split("\u0001", limit = 2)
+            val team = parts.getOrNull(0).orEmpty().ifBlank { "فريق جديد" }
+            val stage = parts.getOrNull(1).orEmpty()
             val first = list.first()
             val id = "reg_" + first.id + "_" + first.createdAt
-            val title = "تسجيل مخدوم جديد"
-            val body = (if (list.size > 1) "${list.size} تسجيلات جديدة — " else "مخدوم سجّل — ") +
-                team + (if (stage.isNotBlank()) " • $stage" else "")
+            val title = "تسجيل جديد: $team"
+            val body = buildString {
+                append("الفريق: ").append(team)
+                if (stage.isNotBlank()) append(" • المرحلة: ").append(stage)
+                val leader = list.firstNotNullOfOrNull {
+                    it.leaderName.trim().takeIf { n -> n.isNotBlank() }
+                }
+                if (!leader.isNullOrBlank()) append("\nليدر الفريق: ").append(leader)
+                list.take(4).forEach { r ->
+                    append("\n")
+                    append(r.name.trim().ifBlank { "مخدوم" })
+                    if (r.phone.isNotBlank()) append(" — ").append(r.phone.trim())
+                }
+                if (list.size > 4) append("\n+ ").append(list.size - 4).append(" مخدومين كمان")
+            }
             if (NotifStore.add(ctx, title, body, "reg", "regs", id))
                 Notifier.show(ctx, id, title, body, "regs")
         }
@@ -407,6 +424,8 @@ object Cloud {
     private var syncPending = false
     private var tickOn = false
     private var checkedUpdate = false
+    /** آخر رسالة خطأ في سحب التسجيلات — عشان ما نكررهاش كل 30 ثانية */
+    private var regErrShown = ""
 
     /** بتتنادى مرة من App.onCreate */
     fun init(a: Application) {
@@ -425,7 +444,7 @@ object Cloud {
                 override fun onAvailable(network: Network) { ui.post { scheduleSync(); tick(true) } }
             })
         } catch (_: Exception) { }
-        /* 3) متابعة الشاشة الحالية + سحب دوري كل 30 ثانية طول ما التطبيق مفتوح */
+        /* 3) متابعة الشاشة الحالية + سحب دوري كل 15 ثانية طول ما التطبيق مفتوح */
         a.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(act: Activity) { cur = act; startTick() }
             override fun onActivityPaused(act: Activity) { if (cur === act) cur = null }
@@ -443,7 +462,7 @@ object Cloud {
         ui.postDelayed(object : Runnable {
             override fun run() {
                 tick(false)
-                if (cur != null) ui.postDelayed(this, 30000L) else tickOn = false
+                if (cur != null) ui.postDelayed(this, 15000L) else tickOn = false
             }
         }, 30000L)
     }
@@ -483,9 +502,18 @@ object Cloud {
         pullAdminNotifs(a) { n -> if (n > 0 && !a.isFinishing) a.toast("وصلك إشعار جديد 🔔") }
         /* الأدمن: سحب تسجيلات المخدومين الجديدة كل دورة عشان تظهر في مركز الإشعارات */
         if (Store.isAdminSession() && regKey(a).isNotBlank()) {
-            pullRegistrations(a, false) { n, _ ->
-                if (n > 0 && !a.isFinishing)
-                    (a as? com.church.quiz.admin.RegistrationActivity)?.refresh()
+            pullRegistrations(a, false) { n, err ->
+                if (a.isFinishing) return@pullRegistrations
+                if (err.isNotBlank()) {
+                    /* نظهر الخطأ مرة واحدة لحد ما يتغيّر — عشان المستخدم يعرف إن المفتاح غلط أو النت واقع */
+                    if (err != regErrShown) { regErrShown = err; a.toast(err) }
+                } else {
+                    regErrShown = ""
+                    if (n > 0) {
+                        (a as? com.church.quiz.admin.RegistrationActivity)?.refresh()
+                        (a as? com.church.quiz.admin.AdminActivity)?.cloudRefresh()
+                    }
+                }
             }
         }
         val reviewAdmin = !Store.isRoot() && Store.isAdminSession() && Store.can("review")

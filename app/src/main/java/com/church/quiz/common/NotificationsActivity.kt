@@ -61,7 +61,11 @@ class NotificationsActivity : FxActivity() {
         try {
             if (Store.isAdminSession()) {
                 when (route) {
-                    "regs" -> startActivity(Intent(this, com.church.quiz.admin.RegistrationActivity::class.java))
+                    /* إشعار تسجيل جديد يفتح تبويب «الفرق» مباشرة */
+                    "regs", "teams" -> startActivity(
+                        Intent(this, com.church.quiz.admin.AdminActivity::class.java)
+                            .putExtra("tab", "teams")
+                            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                     "home" -> startActivity(Intent(this, com.church.quiz.admin.AdminActivity::class.java))
                 }
             }
@@ -136,7 +140,7 @@ class NotificationsActivity : FxActivity() {
             }
         }
 
-        col.addView(tv("• التطبيق بيحدّث الإشعارات كل ما تفتحه أو كل ٣٠ ثانية.\n• لو التطبيق مقفول تماماً، التنبيه بيظهر كل ١٥ دقيقة تقريباً.",
+        col.addView(tv("• التطبيق بيحدّث الإشعارات كل ما تفتحه أو كل ١٥ ثانية وهو مفتوح.\n• لو التطبيق مقفول تماماً، التنبيه بيظهر كل ١٥ دقيقة تقريباً (إشعار فوري وهو مقفول محتاج FCM).",
             10.5f, false, 0x99F7EFDC.toInt()).apply { setLineSpacing(0f, 1.4f) },
             lp(w = M, t = 20))
     }
