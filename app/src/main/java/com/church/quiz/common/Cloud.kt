@@ -43,8 +43,11 @@ object Cloud {
 
 
     /** المفتاح جوه التطبيق من وقت البناء — المستخدم مش مطالب يكتبه أو يشوفه خالص */
-    fun regKey(c: Context): String =
-        (sp(c).getString("reg_key", "") ?: "").ifBlank { BuildConfig.REG_KEY }
+    fun regKey(c: Context): String {
+        val builtIn = BuildConfig.REG_KEY.trim()
+        if (builtIn.isNotBlank()) return builtIn
+        return (sp(c).getString("reg_key", "") ?: "").trim()
+    }
     fun setRegKey(c: Context, k: String) { sp(c).edit().putString("reg_key", k.trim()).apply() }
     /** رابط صفحة التسجيل العامة — يشتغل من أي إنترنت (واي فاي/داتا) */
     const val DEFAULT_REG_URL = "https://mark200930.github.io/church-quiz-registration/register.html"
@@ -326,11 +329,8 @@ object Cloud {
                 sp(ctx).edit().putInt("cfg_pub_hash", h).apply()
                 cb(true, m)
             } else {
-                /* لو مفتاح الأدمن لسه متحددش أو SQL لسه متشغّلش — نرجع للطريقة القديمة */
-                push("config", "config", json) { ok2, m2 ->
-                    if (ok2) sp(ctx).edit().putInt("cfg_pub_hash", h).apply()
-                    cb(ok2, if (ok2) m2 else m2.ifBlank { m })
-                }
+                val err = if (m.isBlank()) "تعذّر النشر" else m
+                cb(false, err)
             }
         }
     }
