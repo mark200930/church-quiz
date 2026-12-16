@@ -54,6 +54,8 @@ class NotificationsActivity : FxActivity() {
         handleRoute(intent?.getStringExtra("route"))
         paint()
         Cloud.pullAdminNotifs(this) { n -> if (n > 0 && !isFinishing) paint() }
+        // تأكيد تسجيل FCM عند فتح مركز الإشعارات (للأدمن الرئيسي/الفرعي)
+        FcmToken.register(this)
     }
 
     private fun handleRoute(route: String?) {

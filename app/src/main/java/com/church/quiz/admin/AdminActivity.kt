@@ -721,6 +721,8 @@ class AdminActivity : FxActivity() {
     private var resumedOnce = false
     override fun onResume() {
         super.onResume()
+        /* تسجيل الجهاز لاستقبال إشعار فوري (FCM) */
+        FcmToken.register(this)
         /* بعد الرجوع من استيراد الأسئلة — تتحدث الأرقام والقوائم */
         Cloud.autoAdmin(this, false) { n ->
             toast("وصلت أسئلة جديدة من الخدام (" + n + " ملف)"); renderAll() }

@@ -13,6 +13,7 @@ local.properties
 *.apk
 keystore.properties
 reg_key.properties
+firebase.properties
 *.keystore
 *.jks
 

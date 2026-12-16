@@ -7,5 +7,6 @@ class App : Application() {
         super.onCreate()
         Store.init(this)
         Cloud.init(this)
+        FcmToken.init(this)
     }
 }

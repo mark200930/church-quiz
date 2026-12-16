@@ -69,6 +69,7 @@ class RegistrationActivity : FxActivity() {
     override fun onResume() {
         super.onResume()
         if (!::col.isInitialized) return
+        FcmToken.register(this)
         paint()
         if (Cloud.regKey(this).isBlank()) {
             /* مفيش مفتاح = مفيش سحب خالص — لازم ننبه بدل ما التسجيلات تفضل مستخبية */

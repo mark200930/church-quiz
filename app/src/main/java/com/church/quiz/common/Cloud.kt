@@ -86,6 +86,36 @@ object Cloud {
         rpc("mqs_put", body) { arr, err -> cb(arr != null, err) }
     }
 
+    /** تسجيل جهاز الأدمن لاستقبال إشعار فوري (FCM) عند وصول تسجيل جديد */
+    fun registerFcm(ctx: Context, token: String, name: String, role: String, cb: (Boolean, String) -> Unit) {
+        val key = regKey(ctx)
+        if (key.isBlank() || token.isBlank()) { cb(false, ""); return }
+        Thread {
+            var ok = false; var msg = ""
+            try {
+                val body = JSONObject()
+                    .put("p_key", key)
+                    .put("p_token", token)
+                    .put("p_name", name)
+                    .put("p_role", role)
+                    .put("p_updated", System.currentTimeMillis())
+                    .toString()
+                val cn = URL(URL_BASE.trimEnd('/') + "/rest/v1/rpc/mqs_fcm_token").openConnection() as HttpURLConnection
+                cn.requestMethod = "POST"
+                cn.connectTimeout = 12000; cn.readTimeout = 20000
+                cn.setRequestProperty("apikey", KEY)
+                if (KEY.startsWith("eyJ")) cn.setRequestProperty("Authorization", "Bearer " + KEY)
+                cn.setRequestProperty("Content-Type", "application/json")
+                cn.doOutput = true
+                cn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                ok = cn.responseCode in 200..299
+                if (!ok) msg = readAll(cn)
+                cn.disconnect()
+            } catch (_: Exception) { msg = "" }
+            ui.post { cb(ok, msg) }
+        }.start()
+    }
+
     /** سحب تسجيلات الفرق الجديدة من Supabase — cb(عدد الجديد، رسالة خطأ) */
     fun pullRegistrations(ctx: Context, force: Boolean, cb: (Int, String) -> Unit) {
         val key = regKey(ctx)

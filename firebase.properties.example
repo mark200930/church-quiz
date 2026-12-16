@@ -1,0 +1,8 @@
+# انسخ الملف ده باسم firebase.properties في نفس المجلد واعبيه من:
+# Firebase Console > Project settings > Your apps > Android app (com.church.quiz)
+# القيم دي عامة مش سر، بس بنخليها ملف محلي زي باقي الإعدادات.
+# سيبها فاضية لو مش عايز FCM — التطبيق هيشتغل بالسحب العادي.
+fcm.appId=
+fcm.apiKey=
+fcm.senderId=
+fcm.projectId=
